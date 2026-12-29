@@ -10,9 +10,9 @@ Compatible con Python 3.12
 
 from .parse import PTN
 
-__author__ = 'Divij Bindlish y fork de susobaco'
-__email__ = 'dvjbndlsh93@gmail.com, susocomesanha@lavabit.com'
-__version__ = '2.0.0'
+__author__ = 'Divij Bindlish'
+__email__ = 'dvjbndlsh93@gmail.com'
+__version__ = '1.1.1'
 __license__ = 'MIT'
 
 # Instancia única del analizador
