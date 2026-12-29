@@ -1,4 +1,3 @@
-
 # -*- coding: utf-8 -*-
 
 """
@@ -22,6 +21,8 @@ from bs4 import BeautifulSoup
 import PTN
 
 from Utilidades import log
+
+
 # ==================================================
 # CLASE SUBTITLE
 # ==================================================
@@ -57,6 +58,8 @@ class Subtitle:
                 self.text
             )
         )
+
+
 # ==================================================
 # CLASE BUSCADOR
 # ==================================================
@@ -71,6 +74,7 @@ class Buscador:
             connect=10.0,
             read=30.0
         )
+
         headers = urllib3.make_headers(
             user_agent=(
                 "Mozilla/5.0 (X11; Linux x86_64) "
@@ -85,6 +89,7 @@ class Buscador:
             "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
             "Referer": self.urlRoot
         })
+
         self.http = urllib3.PoolManager(
             headers=headers,
             timeout=self.timeout,
@@ -131,39 +136,6 @@ class Buscador:
                     if not location or redirect_count >= max_redirects:
                         return status, data, headers
 
-                    current_url = urljoin(
-                        current_url,
-                        location
-                    )
-
-                    log(
-                        __name__,
-                        "Redireccion HTTP %s: %s"
-                        % (status, current_url)
-                    )
-
-                    continue
-
-                headers["X-Final-URL"] = current_url
-
-                return status, data, headers
-
-            finally:
-
-                if response is not None:
-                    response.release_conn()
-
-        return 0, b"", {}
-
-                headers = dict(response.headers)
-
-                if status in (301, 302, 303, 307, 308):
-
-                    location = headers.get("Location")
-
-                    if not location or redirect_count >= max_redirects:
-                        return status, data, headers
-
                     next_url = urljoin(
                         current_url,
                         location
@@ -196,7 +168,6 @@ class Buscador:
     def ParseFile(self, fichero):
 
         try:
-
             info = PTN.parse(str(fichero))
 
             if not isinstance(info, dict):
@@ -210,6 +181,7 @@ class Buscador:
                 __name__,
                 "Error parseando fichero: %s" % str(e)
             )
+
             return {
                 "title": "",
                 "season": "0",
@@ -230,6 +202,7 @@ class Buscador:
 
             if isinstance(result, list):
                 return result
+
             if isinstance(result, dict):
 
                 for key in (
@@ -246,6 +219,7 @@ class Buscador:
 
                 if isinstance(result.get("episodes"), list):
                     return [result]
+
             log(
                 __name__,
                 "Formato JSON no reconocido"
@@ -268,6 +242,7 @@ class Buscador:
 
     @staticmethod
     def _get_number(value):
+
         if value is None or isinstance(value, bool):
             return None
 
@@ -290,6 +265,7 @@ class Buscador:
     # --------------------------------------------------
 
     def SearchShows(self, tvShowName, season, episode):
+
         query = "%s %dx%02d" % (
             tvShowName,
             int(season),
@@ -309,11 +285,14 @@ class Buscador:
         try:
 
             status, data, headers = self._request(url)
+
             if status != 200:
+
                 log(
                     __name__,
                     "Error HTTP búsqueda: %s" % status
                 )
+
                 return []
 
             results = self._parse_search_response(data)
@@ -327,17 +306,25 @@ class Buscador:
 
                 show_id = item.get("show_id")
                 show_name = item.get("show_name")
+
                 if not show_id or not show_name:
                     continue
 
                 shows.append({
-                 final_url = headers.get("X-Final-URL", url)
+                    "show_id": str(show_id),
+                    "show_name": str(show_name)
+                })
+
+                log(
+                    __name__,
+                    "Serie encontrada: %s (ID %s)"
                     % (show_name, show_id)
                 )
 
             return shows
 
         except Exception as e:
+
             log(
                 __name__,
                 "Error buscando series: %s" % str(e)
@@ -355,6 +342,7 @@ class Buscador:
             self.urlRoot,
             "shows/%s" % show_id
         )
+
         log(
             __name__,
             "Consultando ficha de serie: %s" % url
@@ -365,20 +353,23 @@ class Buscador:
             status, data, headers = self._request(url)
 
             if status != 200:
+
                 log(
                     __name__,
                     "Error HTTP ficha serie: %s" % status
                 )
+
                 return None
 
             soup = BeautifulSoup(
                 data,
                 "html.parser"
             )
-            # La web puede redirigir /shows/ID
-            # directamente a una página de episodio.
 
-            final_url = headers.get("X-Final-URL", url)
+            final_url = headers.get(
+                "X-Final-URL",
+                url
+            )
 
             return {
                 "soup": soup,
@@ -387,6 +378,7 @@ class Buscador:
             }
 
         except Exception as e:
+
             log(
                 __name__,
                 "Error consultando serie: %s" % str(e)
@@ -408,6 +400,7 @@ class Buscador:
         for link in soup.select("a[href*='/episodes/']"):
 
             href = link.get("href", "")
+
             match = re.search(
                 r"/episodes/(\d+)",
                 href
@@ -423,8 +416,6 @@ class Buscador:
                 strip=True
             )
 
-            # Buscar temporada y episodio en el enlace.
-            # Ejemplo: dustfall-1x06-episode-6
             episode_match = re.search(
                 r"(\d{1,2})x(\d{1,2})",
                 href + " " + text,
@@ -444,14 +435,14 @@ class Buscador:
                     href
                 )
             }
+
         log(
             __name__,
             "Episodios extraídos: %s" % len(episodes)
         )
 
         return episodes
-
-    # --------------------------------------------------
+            # --------------------------------------------------
     # BUSCAR EPISODIO EN LA PAGINA DE LA SERIE
     # --------------------------------------------------
 
@@ -463,6 +454,7 @@ class Buscador:
             return None
 
         soup = result["soup"]
+
         episodes = self._extract_episode_links(soup)
 
         key = (
@@ -480,10 +472,8 @@ class Buscador:
 
             return episodes[key]
 
-        # Si /shows/ID redirige directamente
-        # a un episodio, comprobar esa página.
-
         final_url = result["url"]
+
         match = re.search(
             r"/episodes/(\d+)",
             final_url
@@ -503,6 +493,7 @@ class Buscador:
         )
 
         return None
+
     # --------------------------------------------------
     # DESCARGAR HTML DE UN EPISODIO
     # --------------------------------------------------
@@ -522,11 +513,14 @@ class Buscador:
         try:
 
             status, data, headers = self._request(url)
+
             if status != 200:
+
                 log(
                     __name__,
                     "Error HTTP episodio: %s" % status
                 )
+
                 return None
 
             soup = BeautifulSoup(
@@ -544,8 +538,9 @@ class Buscador:
             )
 
             return None
+
     # --------------------------------------------------
-    # DIAGNOSTICO DE VERSIONES Y SUBTITULOS
+    # EXTRAER VERSIONES Y SUBTITULOS
     # --------------------------------------------------
 
     def _extract_subtitles(self, soup):
@@ -553,7 +548,12 @@ class Buscador:
         results = []
 
         if soup is None:
-            log(__name__, "DIAG: HTML vacio")
+
+            log(
+                __name__,
+                "HTML vacio"
+            )
+
             return results
 
         languages = soup.find(
@@ -562,60 +562,149 @@ class Buscador:
         )
 
         if not languages:
-            log(__name__, "DIAG: No existe div languages")
+
+            log(
+                __name__,
+                "No existe div languages"
+            )
+
             return results
 
-        containers = languages.select(".version-container")
+        language_containers = languages.select(
+            ".language-container"
+        )
 
         log(
             __name__,
-            "DIAG: Contenedores: %s" % len(containers)
+            "Idiomas encontrados: %s"
+            % len(language_containers)
         )
 
-        for index, container in enumerate(containers):
+        language_codes = {
+            "Español (España)": "es-es",
+            "Español (Latinoamérica)": "es-lat",
+            "English": "en-en",
+            "Français": "fr-fr",
+            "Català": "ca-es",
+            "Galego": "gl-es"
+        }
+
+        for language_container in language_containers:
+
+            language_element = language_container.select_one(
+                ".language-name"
+            )
+
+            if not language_element:
+                continue
+
+            language = language_element.get_text(
+                " ",
+                strip=True
+            )
+
+            language_code = language_codes.get(
+                language,
+                "en-en"
+            )
+
+            version_containers = language_container.select(
+                ".version-container"
+            )
 
             log(
                 __name__,
-                "DIAG: VERSION %s HTML: %s"
-                % (index + 1, str(container)[:5000])
+                "Versiones para %s: %s"
+                % (
+                    language,
+                    len(version_containers)
+                )
             )
 
-            forms = container.find_all("form")
+            for container in version_containers:
 
-            log(
-                __name__,
-                "DIAG: Formularios: %s" % len(forms)
-            )
-
-            for form in forms:
-
-                log(
-                    __name__,
-                    "DIAG: FORM ACTION: %s"
-                    % form.get("action")
+                version_element = container.select_one(
+                    "p.text.tiny.bold"
                 )
 
-                for field in form.find_all(
-                    ["input", "select", "button"]
-                ):
+                version_name = (
+                    version_element.get_text(strip=True)
+                    if version_element
+                    else ""
+                )
 
-                    log(
-                        __name__,
-                        "DIAG: CAMPO: %s NAME=%s VALUE=%s"
-                        % (
-                            field.name,
-                            field.get("name"),
-                            field.get("value")
-                        )
+                download_link = container.select_one(
+                    'a[href*="/subtitles/"][href*="/download"]'
+                )
+
+                if not download_link:
+                    continue
+
+                href = download_link.get("href")
+
+                subtitle_id_match = re.search(
+                    r"/subtitles/(\d+)/download",
+                    href
+                )
+
+                if not subtitle_id_match:
+                    continue
+
+                subtitle_id = subtitle_id_match.group(1)
+
+                subtitle_url = urljoin(
+                    self.urlRoot,
+                    href
+                )
+
+                percentage_element = container.select_one(
+                    ".percentage-value"
+                )
+
+                percentage = (
+                    percentage_element.get_text(strip=True)
+                    if percentage_element
+                    else ""
+                )
+
+                comment_element = container.select_one(
+                    ".more-info"
+                )
+
+                comment = (
+                    comment_element.get_text(
+                        " ",
+                        strip=True
                     )
+                    if comment_element
+                    else ""
+                )
 
-            for link in container.find_all("a", href=True):
+                results.append({
+                    "id": subtitle_id,
+                    "url": subtitle_url,
+                    "language": language,
+                    "language_code": language_code,
+                    "version": version_name,
+                    "percentage": percentage,
+                    "comment": comment
+                })
 
                 log(
                     __name__,
-                    "DIAG: ENLACE: %s"
-                    % link.get("href")
+                    "Subtitulo encontrado: ID %s - %s - %s"
+                    % (
+                        subtitle_id,
+                        language,
+                        version_name
+                    )
                 )
+
+        log(
+            __name__,
+            "TOTAL VERSIONES EXTRAIDAS: %s"
+            % len(results)
+        )
 
         return results
 
@@ -627,6 +716,7 @@ class Buscador:
 
         if not languages:
             return True
+
         aliases = {
             "Spanish": ["es-es", "es-lat"],
             "Español": ["es-es", "es-lat"],
@@ -645,6 +735,7 @@ class Buscador:
             accepted.add(language.lower())
 
             for alias, codes in aliases.items():
+
                 if language.lower() == alias.lower():
                     accepted.update(codes)
 
@@ -659,6 +750,7 @@ class Buscador:
 
     @staticmethod
     def _language_name(code):
+
         names = {
             "es-es": "Español (España)",
             "es-lat": "Español (Latinoamérica)",
@@ -672,10 +764,10 @@ class Buscador:
             str(code).lower(),
             str(code)
         )
-
-    # --------------------------------------------------
+            # --------------------------------------------------
     # BUSQUEDA PRINCIPAL PARA KODI
     # --------------------------------------------------
+
     def GetMatchingSubtitles(
         self,
         tvShowName,
@@ -700,6 +792,7 @@ class Buscador:
             # ------------------------------------------
             # BUSCAR SERIES
             # ------------------------------------------
+
             shows = self.SearchShows(
                 tvShowName,
                 season,
@@ -720,6 +813,7 @@ class Buscador:
             # ------------------------------------------
 
             for show in shows:
+
                 show_id = show["show_id"]
                 show_name = show["show_name"]
 
@@ -739,6 +833,7 @@ class Buscador:
 
                 if not episode:
                     continue
+
                 # --------------------------------------
                 # DESCARGAR HTML DEL EPISODIO
                 # --------------------------------------
@@ -753,6 +848,7 @@ class Buscador:
                 # --------------------------------------
                 # EXTRAER VERSIONES
                 # --------------------------------------
+
                 versions = self._extract_subtitles(
                     soup
                 )
@@ -771,6 +867,7 @@ class Buscador:
 
                     language = version["language"]
                     code = version["language_code"]
+
                     subtitle = Subtitle(
                         tvShowName=show_name,
                         season=int(season),
@@ -788,6 +885,7 @@ class Buscador:
                         link=version["url"],
                         version=version["version"]
                     )
+
                     # Guardar información adicional.
 
                     subtitle.subtitle_id = version["id"]
@@ -804,6 +902,7 @@ class Buscador:
             )
 
             return subtitles
+
         except Exception as e:
 
             log(
@@ -822,6 +921,7 @@ class Buscador:
         try:
 
             url = subtitle.link
+
             log(
                 __name__,
                 "Descargando subtitulo: %s" % url
@@ -844,6 +944,7 @@ class Buscador:
                     __name__,
                     "Descarga vacia"
                 )
+
                 return False
 
             # ------------------------------------------
@@ -858,6 +959,7 @@ class Buscador:
             # ------------------------------------------
             # PROCESAR ZIP
             # ------------------------------------------
+
             if zipfile.is_zipfile(BytesIO(data)):
 
                 with zipfile.ZipFile(
@@ -869,9 +971,16 @@ class Buscador:
                         name for name in archive.namelist()
                         if not name.endswith("/")
                         and name.lower().endswith(
-                            (".srt", ".ass", ".ssa", ".sub", ".txt")
+                            (
+                                ".srt",
+                                ".ass",
+                                ".ssa",
+                                ".sub",
+                                ".txt"
+                            )
                         )
                     ]
+
                     if not files:
 
                         log(
@@ -888,6 +997,7 @@ class Buscador:
             else:
 
                 content = data
+
             # ------------------------------------------
             # GUARDAR ARCHIVO
             # ------------------------------------------
@@ -905,9 +1015,11 @@ class Buscador:
             return True
 
         except Exception as e:
+
             log(
                 __name__,
                 "Error descargando subtitulo: %s" % str(e)
             )
 
             return False
+            
