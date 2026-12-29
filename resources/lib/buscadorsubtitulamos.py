@@ -14,7 +14,7 @@ import urllib3
 import zipfile
 
 from io import BytesIO
-from urllib.parse import urljoin, urlencode, quote
+from urllib.parse import urljoin, urlencode
 from urllib3.util import Timeout
 
 from bs4 import BeautifulSoup
@@ -24,9 +24,9 @@ import PTN
 from Utilidades import log
 
 
-# --------------------------------------------------
+# ==================================================
 # CLASE SUBTITLE
-# --------------------------------------------------
+# ==================================================
 
 class Subtitle:
 
@@ -63,84 +63,19 @@ class Subtitle:
         )
 
 
-# --------------------------------------------------
+# ==================================================
 # CLASE BUSCADOR
-# --------------------------------------------------
+# ==================================================
 
 class Buscador:
 
-    
-    # --------------------------------------------------
-    # INSPECCIONAR FICHA DE SERIE
-    # --------------------------------------------------
-
-    def _inspect_show_page(self, show):
-
-        show_id = show.get("show_id") or show.get("id")
-        show_name = show.get("show_name") or show.get("name")
-
-        if not show_id:
-            log(__name__, "La búsqueda no devuelve show_id")
-            return
-
-        show_url = urljoin(
-            self.urlRoot,
-            "shows/%s" % quote(str(show_id), safe="")
-        )
-
-        log(
-            __name__,
-            "Consultando ficha: %s (%s)" % (show_name, show_id)
-        )
-
-        try:
-
-            status, data, headers = self._request(show_url)
-
-            log(__name__, "Ficha HTTP: %s" % status)
-            log(__name__, "Ficha recibida: %d bytes" % len(data))
-
-            if status != 200:
-                return
-
-            soup = BeautifulSoup(data, "html.parser")
-
-            log(
-                __name__,
-                "Titulo HTML: %s" % soup.title
-            )
-
-            log(
-                __name__,
-                "Contenido: %s"
-                % soup.get_text(" ", strip=True)[:1500]
-            )
-
-            for link in soup.find_all("a", href=True):
-
-                href = link.get("href", "")
-                label = link.get_text(" ", strip=True)
-
-                log(
-                    __name__,
-                    "ENLACE WEB: %s | TEXTO: %s"
-                    % (href, label[:100])
-                )
-
-        except Exception as e:
-
-            log(
-                __name__,
-                "Error inspeccionando ficha: %s" % str(e)
-            )
-    
     def __init__(self):
 
         self.urlRoot = "https://www.subtitulamos.tv/"
 
         self.timeout = Timeout(
-            connect=8.0,
-            read=25.0
+            connect=10.0,
+            read=30.0
         )
 
         headers = urllib3.make_headers(
@@ -201,7 +136,7 @@ class Buscador:
                 response.release_conn()
 
     # --------------------------------------------------
-    # ANALISIS DEL NOMBRE DEL ARCHIVO
+    # ANALIZAR NOMBRE DEL ARCHIVO
     # --------------------------------------------------
 
     def ParseFile(self, fichero):
@@ -245,12 +180,6 @@ class Buscador:
 
             if isinstance(result, dict):
 
-                log(
-                    __name__,
-                    "Claves JSON: %s"
-                    % list(result.keys())
-                )
-
                 for key in (
                     "results",
                     "data",
@@ -283,140 +212,6 @@ class Buscador:
             return []
 
     # --------------------------------------------------
-    # EXTRAER IDIOMA Y VERSION
-    # --------------------------------------------------
-
-    def _get_subtitle_metadata(self, subtitle):
-
-        language = ""
-        version = ""
-
-        try:
-
-            parent = subtitle.parent
-
-            if parent is None:
-                return language, version
-
-            current = parent
-
-            for unused in range(6):
-
-                if current is None:
-                    break
-
-                if not language:
-
-                    element = current.find(
-                        class_="subtitle_language"
-                    )
-
-                    if element:
-
-                        language = element.get_text(
-                            " ",
-                            strip=True
-                        )
-
-                if not version:
-
-                    element = current.find(
-                        class_="version_name"
-                    )
-
-                    if element:
-
-                        version = element.get_text(
-                            " ",
-                            strip=True
-                        )
-
-                if language and version:
-                    break
-
-                current = current.parent
-
-            # Intento alternativo de localizar
-            # la información en elementos hermanos.
-
-            if not language:
-
-                element = parent.find_previous_sibling(
-                    class_="subtitle_language"
-                )
-
-                if element:
-
-                    language = element.get_text(
-                        " ",
-                        strip=True
-                    )
-
-            if not version:
-
-                element = parent.find_previous_sibling(
-                    class_="version_name"
-                )
-
-                if element:
-
-                    version = element.get_text(
-                        " ",
-                        strip=True
-                    )
-
-        except Exception as e:
-
-            log(
-                __name__,
-                "Error extrayendo metadatos: %s" % str(e)
-            )
-
-        return language, version
-
-    # --------------------------------------------------
-    # COMPROBAR TEMPORADA Y EPISODIO
-    # --------------------------------------------------
-
-    def _episode_matches(self, episode, season, episodeNumber):
-
-        if not isinstance(episode, dict):
-            return False
-
-        requestedSeason = self._get_number(season)
-        requestedEpisode = self._get_number(episodeNumber)
-
-        if requestedSeason is None or requestedEpisode is None:
-            return False
-
-        episodeSeason = self._get_number(
-            episode.get(
-                "season",
-                episode.get("season_number")
-            )
-        )
-
-        episodeNumberValue = self._get_number(
-            episode.get(
-                "episode",
-                episode.get(
-                    "episode_number",
-                    episode.get("number")
-                )
-            )
-        )
-
-        # Si la API no proporciona estos campos,
-        # no descartamos el episodio.
-        if episodeSeason is None or episodeNumberValue is None:
-            return True
-
-        return (
-            episodeSeason == requestedSeason
-            and episodeNumberValue == requestedEpisode
-        )
-
-    # --------------------------------------------------
     # CONVERTIR VALOR A NUMERO
     # --------------------------------------------------
 
@@ -441,7 +236,560 @@ class Buscador:
             return None
 
     # --------------------------------------------------
-    # BUSQUEDA DE SUBTITULOS
+    # BUSCAR SERIES
+    # --------------------------------------------------
+
+    def SearchShows(self, tvShowName, season, episode):
+
+        query = "%s %dx%02d" % (
+            tvShowName,
+            int(season),
+            int(episode)
+        )
+
+        url = urljoin(
+            self.urlRoot,
+            "search/query?" + urlencode({"q": query})
+        )
+
+        log(
+            __name__,
+            "Buscando serie: %s" % query
+        )
+
+        try:
+
+            status, data, headers = self._request(url)
+
+            if status != 200:
+                log(
+                    __name__,
+                    "Error HTTP búsqueda: %s" % status
+                )
+                return []
+
+            results = self._parse_search_response(data)
+
+            shows = []
+
+            for item in results:
+
+                if not isinstance(item, dict):
+                    continue
+
+                show_id = item.get("show_id")
+                show_name = item.get("show_name")
+
+                if not show_id or not show_name:
+                    continue
+
+                shows.append({
+                    "show_id": str(show_id),
+                    "show_name": str(show_name)
+                })
+
+                log(
+                    __name__,
+                    "Serie encontrada: %s (ID %s)"
+                    % (show_name, show_id)
+                )
+
+            return shows
+
+        except Exception as e:
+
+            log(
+                __name__,
+                "Error buscando series: %s" % str(e)
+            )
+
+            return []
+
+    # --------------------------------------------------
+    # OBTENER PAGINA DE UNA SERIE
+    # --------------------------------------------------
+
+    def _inspect_show_page(self, show_id):
+
+        url = urljoin(
+            self.urlRoot,
+            "shows/%s" % show_id
+        )
+
+        log(
+            __name__,
+            "Consultando ficha de serie: %s" % url
+        )
+
+        try:
+
+            status, data, headers = self._request(url)
+
+            if status != 200:
+                log(
+                    __name__,
+                    "Error HTTP ficha serie: %s" % status
+                )
+                return None
+
+            soup = BeautifulSoup(
+                data,
+                "html.parser"
+            )
+
+            # La web puede redirigir /shows/ID
+            # directamente a una página de episodio.
+
+            final_url = url
+
+            location = headers.get("Location")
+
+            if location:
+                final_url = urljoin(url, location)
+
+            return {
+                "soup": soup,
+                "url": final_url,
+                "status": status
+            }
+
+        except Exception as e:
+
+            log(
+                __name__,
+                "Error consultando serie: %s" % str(e)
+            )
+
+            return None
+
+    # --------------------------------------------------
+    # EXTRAER ENLACES DE EPISODIOS
+    # --------------------------------------------------
+
+    def _extract_episode_links(self, soup):
+
+        episodes = {}
+
+        if soup is None:
+            return episodes
+
+        for link in soup.select("a[href*='/episodes/']"):
+
+            href = link.get("href", "")
+
+            match = re.search(
+                r"/episodes/(\d+)",
+                href
+            )
+
+            if not match:
+                continue
+
+            episode_id = match.group(1)
+
+            text = link.get_text(
+                " ",
+                strip=True
+            )
+
+            # Buscar temporada y episodio en el enlace.
+            # Ejemplo: dustfall-1x06-episode-6
+
+            episode_match = re.search(
+                r"(\d{1,2})x(\d{1,2})",
+                href + " " + text,
+                re.I
+            )
+
+            if not episode_match:
+                continue
+
+            season = int(episode_match.group(1))
+            episode = int(episode_match.group(2))
+
+            episodes[(season, episode)] = {
+                "id": episode_id,
+                "url": urljoin(
+                    self.urlRoot,
+                    href
+                )
+            }
+
+        log(
+            __name__,
+            "Episodios extraídos: %s" % len(episodes)
+        )
+
+        return episodes
+
+    # --------------------------------------------------
+    # BUSCAR EPISODIO EN LA PAGINA DE LA SERIE
+    # --------------------------------------------------
+
+    def _find_episode(self, show_id, season, episode):
+
+        result = self._inspect_show_page(show_id)
+
+        if not result:
+            return None
+
+        soup = result["soup"]
+
+        episodes = self._extract_episode_links(soup)
+
+        key = (
+            int(season),
+            int(episode)
+        )
+
+        if key in episodes:
+
+            log(
+                __name__,
+                "Episodio localizado: %s"
+                % episodes[key]["url"]
+            )
+
+            return episodes[key]
+
+        # Si /shows/ID redirige directamente
+        # a un episodio, comprobar esa página.
+
+        final_url = result["url"]
+
+        match = re.search(
+            r"/episodes/(\d+)",
+            final_url
+        )
+
+        if match:
+
+            episode_links = self._extract_episode_links(soup)
+
+            if key in episode_links:
+                return episode_links[key]
+
+        log(
+            __name__,
+            "No se encontró el episodio %sx%02d"
+            % key
+        )
+
+        return None
+
+    # --------------------------------------------------
+    # DESCARGAR HTML DE UN EPISODIO
+    # --------------------------------------------------
+
+    def _get_episode_page(self, episode_url):
+
+        url = urljoin(
+            self.urlRoot,
+            episode_url
+        )
+
+        log(
+            __name__,
+            "Consultando episodio: %s" % url
+        )
+
+        try:
+
+            status, data, headers = self._request(url)
+
+            if status != 200:
+                log(
+                    __name__,
+                    "Error HTTP episodio: %s" % status
+                )
+                return None
+
+            soup = BeautifulSoup(
+                data,
+                "html.parser"
+            )
+
+            return soup
+
+        except Exception as e:
+
+            log(
+                __name__,
+                "Error obteniendo episodio: %s" % str(e)
+            )
+
+            return None
+
+    # --------------------------------------------------
+    # EXTRAER VERSIONES Y SUBTITULOS
+    # --------------------------------------------------
+
+    def _extract_subtitles(self, soup):
+
+        results = []
+
+        if soup is None:
+            return results
+
+        languages = soup.find(
+            "div",
+            id="languages"
+        )
+
+        if not languages:
+
+            log(
+                __name__,
+                "No se encuentra el bloque languages"
+            )
+
+            return results
+
+        containers = languages.select(
+            ".version-container"
+        )
+
+        log(
+            __name__,
+            "Versiones encontradas: %s" % len(containers)
+        )
+
+        for container in containers:
+
+            try:
+
+                # --------------------------------------
+                # FORMULARIO DE PROPIEDADES
+                # --------------------------------------
+
+                form = container.find(
+                    "form",
+                    action=re.compile(
+                        r"subtitles/\d+/properties"
+                    )
+                )
+
+                if not form:
+                    continue
+
+                action = form.get(
+                    "action",
+                    ""
+                )
+
+                match = re.search(
+                    r"subtitles/(\d+)/properties",
+                    action
+                )
+
+                if not match:
+                    continue
+
+                subtitle_id = match.group(1)
+
+                # --------------------------------------
+                # IDIOMA
+                # --------------------------------------
+
+                language_select = form.find(
+                    "select",
+                    attrs={"name": "lang"}
+                )
+
+                if not language_select:
+                    continue
+
+                selected = language_select.find(
+                    "option",
+                    selected=True
+                )
+
+                if not selected:
+                    continue
+
+                language_code = selected.get(
+                    "value",
+                    ""
+                )
+
+                language = selected.get_text(
+                    strip=True
+                )
+
+                # --------------------------------------
+                # NOMBRE DE VERSION
+                # --------------------------------------
+
+                version_input = form.find(
+                    "input",
+                    attrs={"name": "vname"}
+                )
+
+                version = ""
+
+                if version_input:
+                    version = version_input.get(
+                        "value",
+                        ""
+                    )
+
+                # --------------------------------------
+                # COMENTARIO
+                # --------------------------------------
+
+                comment_input = form.find(
+                    "input",
+                    attrs={"name": "vcomment"}
+                )
+
+                comment = ""
+
+                if comment_input:
+                    comment = comment_input.get(
+                        "value",
+                        ""
+                    )
+
+                # --------------------------------------
+                # ENLACE DE DESCARGA
+                # --------------------------------------
+
+                download = container.select_one(
+                    'a[href*="/subtitles/"][href*="/download"]'
+                )
+
+                if not download:
+                    continue
+
+                download_href = download.get(
+                    "href",
+                    ""
+                )
+
+                if not download_href:
+                    continue
+
+                download_url = urljoin(
+                    self.urlRoot,
+                    download_href
+                )
+
+                # --------------------------------------
+                # PORCENTAJE DE DISPONIBILIDAD
+                # --------------------------------------
+
+                progress = container.select_one(
+                    ".percentage-value"
+                )
+
+                percentage = ""
+
+                if progress:
+
+                    percentage = progress.get_text(
+                        strip=True
+                    )
+
+                # --------------------------------------
+                # RESULTADO
+                # --------------------------------------
+
+                subtitle = {
+                    "id": subtitle_id,
+                    "language": language,
+                    "language_code": language_code,
+                    "version": version,
+                    "comment": comment,
+                    "percentage": percentage,
+                    "url": download_url
+                }
+
+                results.append(subtitle)
+
+                log(
+                    __name__,
+                    "Subtítulo encontrado: "
+                    "ID=%s | Idioma=%s | "
+                    "Versión=%s | Disponibilidad=%s"
+                    % (
+                        subtitle_id,
+                        language,
+                        version,
+                        percentage
+                    )
+                )
+
+            except Exception as e:
+
+                log(
+                    __name__,
+                    "Error extrayendo versión: %s"
+                    % str(e)
+                )
+
+                continue
+
+        return results
+
+    # --------------------------------------------------
+    # FILTRAR IDIOMAS SOLICITADOS
+    # --------------------------------------------------
+
+    def _language_matches(self, language_code, languages):
+
+        if not languages:
+            return True
+
+        aliases = {
+            "Spanish": ["es-es", "es-lat"],
+            "Español": ["es-es", "es-lat"],
+            "English": ["en-en"],
+            "French": ["fr-fr"],
+            "Catalan": ["ca-es"],
+            "Galician": ["gl-es"]
+        }
+
+        accepted = set()
+
+        for language in languages:
+
+            language = str(language).strip()
+
+            accepted.add(language.lower())
+
+            for alias, codes in aliases.items():
+
+                if language.lower() == alias.lower():
+                    accepted.update(codes)
+
+        return (
+            language_code.lower() in accepted
+            or not accepted
+        )
+
+    # --------------------------------------------------
+    # OBTENER NOMBRE DE IDIOMA PARA KODI
+    # --------------------------------------------------
+
+    @staticmethod
+    def _language_name(code):
+
+        names = {
+            "es-es": "Español (España)",
+            "es-lat": "Español (Latinoamérica)",
+            "en-en": "English",
+            "fr-fr": "Français",
+            "ca-es": "Català",
+            "gl-es": "Galego"
+        }
+
+        return names.get(
+            str(code).lower(),
+            str(code)
+        )
+
+    # --------------------------------------------------
+    # BUSQUEDA PRINCIPAL PARA KODI
     # --------------------------------------------------
 
     def GetMatchingSubtitles(
@@ -451,505 +799,247 @@ class Buscador:
         episodeNumber
     ):
 
-        foundSubtitles = []
+        subtitles = []
 
-        if not tvShowName:
-            log(__name__, "Nombre de serie vacío")
-            return foundSubtitles
-
-        if season is None or episodeNumber is None:
-            log(__name__, "Falta temporada o episodio")
-            return foundSubtitles
-
-        query = "%s %sx%s" % (
-            tvShowName,
-            season,
-            episodeNumber
+        log(
+            __name__,
+            "Buscando: %s %sx%02d"
+            % (
+                tvShowName,
+                int(season),
+                int(episodeNumber)
+            )
         )
-
-        searchUrl = urljoin(
-            self.urlRoot,
-            "search/query"
-        )
-
-        searchUrl += "?" + urlencode({
-            "q": query
-        })
-
-        log(__name__, "Buscando: %s" % query)
-        log(__name__, "URL: %s" % searchUrl)
-
-        # ----------------------------------------------
-        # CONSULTAR BUSQUEDA
-        # ----------------------------------------------
 
         try:
 
-            status, data, headers = self._request(
-                searchUrl
+            # ------------------------------------------
+            # BUSCAR SERIES
+            # ------------------------------------------
+
+            shows = self.SearchShows(
+                tvShowName,
+                season,
+                episodeNumber
             )
+
+            if not shows:
+
+                log(
+                    __name__,
+                    "No se encontraron series"
+                )
+
+                return subtitles
+
+            # ------------------------------------------
+            # RECORRER SERIES
+            # ------------------------------------------
+
+            for show in shows:
+
+                show_id = show["show_id"]
+                show_name = show["show_name"]
+
+                log(
+                    __name__,
+                    "Procesando serie: %s"
+                    % show_name
+                )
+
+                # Buscar episodio solicitado.
+
+                episode = self._find_episode(
+                    show_id,
+                    season,
+                    episodeNumber
+                )
+
+                if not episode:
+                    continue
+
+                # --------------------------------------
+                # DESCARGAR HTML DEL EPISODIO
+                # --------------------------------------
+
+                soup = self._get_episode_page(
+                    episode["url"]
+                )
+
+                if soup is None:
+                    continue
+
+                # --------------------------------------
+                # EXTRAER VERSIONES
+                # --------------------------------------
+
+                versions = self._extract_subtitles(
+                    soup
+                )
+
+                log(
+                    __name__,
+                    "Versiones disponibles: %s"
+                    % len(versions)
+                )
+
+                # --------------------------------------
+                # CONVERTIR RESULTADOS
+                # --------------------------------------
+
+                for version in versions:
+
+                    language = version["language"]
+
+                    code = version["language_code"]
+
+                    subtitle = Subtitle(
+                        tvShowName=show_name,
+                        season=int(season),
+                        episode=int(episodeNumber),
+                        text=(
+                            "%s - %s [%s]"
+                            % (
+                                show_name,
+                                version["version"],
+                                language
+                            )
+                        ),
+                        language=language,
+                        languageIcon=code,
+                        link=version["url"],
+                        version=version["version"]
+                    )
+
+                    # Guardar información adicional.
+
+                    subtitle.subtitle_id = version["id"]
+                    subtitle.percentage = version["percentage"]
+                    subtitle.comment = version["comment"]
+                    subtitle.language_code = code
+
+                    subtitles.append(subtitle)
 
             log(
                 __name__,
-                "HTTP búsqueda: %s" % status
+                "TOTAL DE SUBTITULOS ENCONTRADOS: %s"
+                % len(subtitles)
             )
 
-            log(
-                __name__,
-                "Content-Type: %s"
-                % headers.get("Content-Type", "")
-            )
-
-            log(
-                __name__,
-                "Bytes recibidos: %d" % len(data)
-            )
-
-            if status != 200:
-                return foundSubtitles
-
-            if not data:
-                return foundSubtitles
-
-            log(
-                __name__,
-                "Respuesta inicial: %s"
-                % repr(data[:500])
-            )
-
-            tvShows = self._parse_search_response(
-                data
-            )
-
-            log(
-                __name__,
-                "Series encontradas: %d"
-                % len(tvShows)
-            )
+            return subtitles
 
         except Exception as e:
 
             log(
                 __name__,
-                "Error en búsqueda: %s" % str(e)
+                "Error en GetMatchingSubtitles: %s"
+                % str(e)
             )
 
-            for show in tvShows:
-
-                if isinstance(show, dict):
-                    self._inspect_show_page(show)
-                    
-            return foundSubtitles
-
-        # ----------------------------------------------
-        # PROCESAR SERIES
-        # ----------------------------------------------
-
-        for tvShow in tvShows:
-
-            if not isinstance(tvShow, dict):
-                continue
-
-            showName = tvShow.get(
-                "name",
-                "Desconocido"
-            )
-
-            episodes = tvShow.get(
-                "episodes",
-                []
-            )
-
-            if not isinstance(episodes, list):
-                continue
-
-            log(
-                __name__,
-                "Serie: %s | Episodios: %d"
-                % (showName, len(episodes))
-            )
-
-            # ------------------------------------------
-            # PROCESAR EPISODIOS
-            # ------------------------------------------
-
-            for episode in episodes:
-
-                if not isinstance(episode, dict):
-                    continue
-
-                # Si hay datos explícitos de temporada
-                # y episodio, comprobarlos.
-                if not self._episode_matches(
-                    episode,
-                    season,
-                    episodeNumber
-                ):
-                    log(
-                        __name__,
-                        "Episodio descartado: %s"
-                        % episode
-                    )
-                    continue
-
-                episodeId = episode.get("id")
-
-                if not episodeId:
-                    continue
-
-                episodeName = episode.get(
-                    "name",
-                    ""
-                )
-
-                episodeUrl = urljoin(
-                    self.urlRoot,
-                    "episodes/" + quote(
-                        str(episodeId),
-                        safe=""
-                    )
-                )
-
-                try:
-
-                    status, data, headers = self._request(
-                        episodeUrl
-                    )
-
-                    log(
-                        __name__,
-                        "Episodio %s | HTTP %s | Bytes: %d"
-                        % (
-                            episodeId,
-                            status,
-                            len(data)
-                        )
-                    )
-
-                    if status != 200 or not data:
-                        continue
-
-                    soup = BeautifulSoup(
-                        data,
-                        "html.parser"
-                    )
-
-                    # ----------------------------------
-                    # LOCALIZAR ENLACES DE SUBTITULOS
-                    # ----------------------------------
-
-                    subtitles = soup.find_all(
-                        "a",
-                        href=re.compile(
-                            r"/subtitles.*/download",
-                            re.IGNORECASE
-                        )
-                    )
-
-                    log(
-                        __name__,
-                        "Episodio %s | Enlaces encontrados: %d"
-                        % (
-                            episodeId,
-                            len(subtitles)
-                        )
-                    )
-
-                    # ----------------------------------
-                    # EXTRAER RESULTADOS
-                    # ----------------------------------
-
-                    for subtitle in subtitles:
-
-                        href = subtitle.get("href")
-
-                        if not href:
-                            continue
-
-                        downloadUrl = urljoin(
-                            self.urlRoot,
-                            href
-                        )
-
-                        language, version = (
-                            self._get_subtitle_metadata(
-                                subtitle
-                            )
-                        )
-
-                        result = Subtitle(
-                            showName,
-                            season,
-                            episodeNumber,
-                            episodeName,
-                            language,
-                            self.TranslateLanguageToIcon(
-                                language
-                            ),
-                            downloadUrl,
-                            version
-                        )
-
-                        foundSubtitles.append(result)
-
-                except Exception as e:
-
-                    log(
-                        __name__,
-                        "Error procesando episodio %s: %s"
-                        % (episodeId, str(e))
-                    )
-
-                    continue
-
-        # ----------------------------------------------
-        # RESULTADO FINAL
-        # ----------------------------------------------
-
-        log(
-            __name__,
-            "TOTAL DE SUBTITULOS ENCONTRADOS: %d"
-            % len(foundSubtitles)
-        )
-
-        return foundSubtitles
+            return subtitles
 
     # --------------------------------------------------
     # DESCARGAR SUBTITULO
     # --------------------------------------------------
 
-    def DownloadSubtitle(self, url, path):
-
-        if not url:
-            raise ValueError("Enlace de descarga vacío")
-
-        if not path:
-            raise ValueError("Ruta de destino vacía")
-
-        downloadUrl = urljoin(
-            self.urlRoot,
-            url
-        )
-
-        tempPath = path + ".part"
+    def DownloadSubtitle(self, subtitle, path):
 
         try:
 
-            log(
-                __name__,
-                "Descargando: %s" % downloadUrl
-            )
-
-            status, data, headers = self._request(
-                downloadUrl
-            )
+            url = subtitle.link
 
             log(
                 __name__,
-                "HTTP descarga: %s" % status
+                "Descargando subtitulo: %s" % url
             )
+
+            status, data, headers = self._request(url)
 
             if status != 200:
-                raise IOError(
-                    "Error HTTP %s descargando subtítulo"
-                    % status
-                )
-
-            if not data:
-                raise IOError(
-                    "Archivo descargado vacío"
-                )
-
-            contentType = headers.get(
-                "Content-Type",
-                ""
-            ).lower()
-
-            if (
-                "text/html" in contentType
-                or data.lstrip().lower().startswith(
-                    (b"<!doctype html", b"<html")
-                )
-            ):
-                raise IOError(
-                    "El servidor ha devuelto HTML "
-                    "en lugar de un subtítulo"
-                )
-
-            # Crear directorio si no existe.
-            directory = os.path.dirname(path)
-
-            if directory:
-                os.makedirs(
-                    directory,
-                    exist_ok=True
-                )
-
-            subtitleData = data
-
-            # ------------------------------------------
-            # COMPROBAR SI ES UN ZIP
-            # ------------------------------------------
-
-            if zipfile.is_zipfile(BytesIO(data)):
 
                 log(
                     __name__,
-                    "Archivo ZIP detectado"
+                    "Error HTTP descarga: %s" % status
                 )
+
+                return False
+
+            if not data:
+
+                log(
+                    __name__,
+                    "Descarga vacia"
+                )
+
+                return False
+
+            # ------------------------------------------
+            # CREAR DIRECTORIO
+            # ------------------------------------------
+
+            directory = os.path.dirname(path)
+
+            if directory and not os.path.exists(directory):
+                os.makedirs(directory)
+
+            # ------------------------------------------
+            # PROCESAR ZIP
+            # ------------------------------------------
+
+            if zipfile.is_zipfile(BytesIO(data)):
 
                 with zipfile.ZipFile(
                     BytesIO(data),
                     "r"
                 ) as archive:
 
-                    candidates = [
-                        item
-                        for item in archive.infolist()
-                        if (
-                            not item.is_dir()
-                            and os.path.splitext(
-                                item.filename
-                            )[1].lower()
-                            in (
-                                ".srt",
-                                ".ass",
-                                ".ssa",
-                                ".sub"
-                            )
+                    files = [
+                        name for name in archive.namelist()
+                        if not name.endswith("/")
+                        and name.lower().endswith(
+                            (".srt", ".ass", ".ssa", ".sub", ".txt")
                         )
                     ]
 
-                    if not candidates:
-                        raise IOError(
-                            "El ZIP no contiene subtítulos compatibles"
+                    if not files:
+
+                        log(
+                            __name__,
+                            "El ZIP no contiene subtitulos compatibles"
                         )
 
-                    # Preferir SRT.
-                    candidates.sort(
-                        key=lambda item: (
-                            os.path.splitext(
-                                item.filename
-                            )[1].lower() != ".srt",
-                            item.file_size
-                        )
-                    )
+                        return False
 
-                    selected = candidates[0]
+                    # Elegir el primer subtitulo compatible.
 
-                    if selected.file_size > 20 * 1024 * 1024:
-                        raise IOError(
-                            "Subtítulo demasiado grande"
-                        )
+                    content = archive.read(files[0])
 
-                    subtitleData = archive.read(selected)
+            else:
 
-                    extension = os.path.splitext(
-                        selected.filename
-                    )[1].lower()
-
-                    path = (
-                        os.path.splitext(path)[0]
-                        + extension
-                    )
-
-                    tempPath = path + ".part"
-
-            if not subtitleData:
-                raise IOError("Subtítulo vacío")
+                content = data
 
             # ------------------------------------------
             # GUARDAR ARCHIVO
             # ------------------------------------------
 
-            with open(tempPath, "wb") as output:
+            with open(path, "wb") as subtitle_file:
 
-                output.write(subtitleData)
-                output.flush()
-                os.fsync(output.fileno())
-
-            if not os.path.isfile(tempPath):
-                raise IOError(
-                    "No se pudo crear el archivo temporal"
-                )
-
-            if os.path.getsize(tempPath) == 0:
-                raise IOError(
-                    "El archivo temporal está vacío"
-                )
-
-            os.replace(
-                tempPath,
-                path
-            )
+                subtitle_file.write(content)
 
             log(
                 __name__,
-                "Subtítulo descargado correctamente: %s"
+                "Subtitulo guardado correctamente: %s"
                 % path
             )
 
-            return path
+            return True
 
         except Exception as e:
 
-            if os.path.isfile(tempPath):
-                try:
-                    os.remove(tempPath)
-                except OSError:
-                    pass
-
             log(
                 __name__,
-                "Error descargando subtítulo: %s" % str(e)
+                "Error descargando subtitulo: %s"
+                % str(e)
             )
 
-            raise
-
-    # --------------------------------------------------
-    # TRADUCIR IDIOMA A ICONO
-    # --------------------------------------------------
-
-    def TranslateLanguageToIcon(self, language):
-
-        if not language:
-            return "en"
-
-        language = language.strip().lower()
-
-        languages = {
-
-            "english": "en",
-
-            "español": "es",
-            "spanish": "es",
-
-            "français": "fr",
-            "francés": "fr",
-            "french": "fr",
-
-            "galego": "gl",
-            "gallego": "gl",
-
-            "català": "ca",
-            "catalán": "ca",
-
-            "português": "pt",
-            "portugués": "pt",
-
-            "italiano": "it",
-
-            "deutsch": "de",
-            "alemán": "de",
-            "german": "de",
-
-            "русский": "ru",
-            "russian": "ru"
-        }
-
-        for name, icon in languages.items():
-
-            if name in language:
-                return icon
-
-        return "en"
+            return False
