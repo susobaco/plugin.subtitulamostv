@@ -1,9 +1,10 @@
 
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+
 <addon id="script.xbmc.subtitulamostv"
        name="Subtitulamos.tv"
-       version="1.0.1"
-       provider-name="julian">
+       version="1.0.2"
+       provider-name="susobaco">
 
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -15,10 +16,23 @@
                library="default.py"/>
 
     <extension point="xbmc.addon.metadata">
+
         <summary lang="es">Subtitulamos.tv</summary>
-        <description lang="es">Busca y descarga subtítulos de series de televisión desde subtitulamos.tv.</description>
-        <description lang="en">Search and download TV series subtitles from subtitulamos.tv.</description>
+
+        <description lang="es">
+            Busca y descarga subtítulos de series de televisión
+            desde subtitulamos.tv.
+            Adaptado para Kodi 21 y Python 3.
+        </description>
+
+        <description lang="en">
+            Search and download TV series subtitles from
+            subtitulamos.tv.
+            Updated for Kodi 21 and Python 3.
+        </description>
+
         <platform>all</platform>
+
     </extension>
 
 </addon>
