@@ -22,7 +22,6 @@ from bs4 import BeautifulSoup
 import PTN
 
 from Utilidades import log
-
 # ==================================================
 # CLASE SUBTITLE
 # ==================================================
@@ -58,8 +57,6 @@ class Subtitle:
                 self.text
             )
         )
-
-
 # ==================================================
 # CLASE BUSCADOR
 # ==================================================
@@ -74,7 +71,6 @@ class Buscador:
             connect=10.0,
             read=30.0
         )
-
         headers = urllib3.make_headers(
             user_agent=(
                 "Mozilla/5.0 (X11; Linux x86_64) "
@@ -89,7 +85,6 @@ class Buscador:
             "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
             "Referer": self.urlRoot
         })
-
         self.http = urllib3.PoolManager(
             headers=headers,
             timeout=self.timeout,
@@ -108,77 +103,28 @@ class Buscador:
 
     def _request(self, url):
 
-        current_url = url
-        max_redirects = 5
+        response = None
 
-        for redirect_count in range(max_redirects + 1):
+        try:
+            response = self.http.request(
+                "GET",
+                url,
+                timeout=self.timeout,
+                retries=False,
+                redirect=True,
+                preload_content=True
+            )
 
-            response = None
+            return (
+                response.status,
+                response.data,
+                response.headers
+            )
 
-            try:
-                response = self.http.request(
-                    "GET",
-                    current_url,
-                    timeout=self.timeout,
-                    retries=False,
-                    redirect=False,
-                    preload_content=True
-                )
+        finally:
 
-                status = response.status
-                data = response.data
-                headers = dict(response.headers)
-
-                location = headers.get("Location")
-
-                if status in (301, 302, 303, 307, 308):
-
-                    if not location:
-                        log(
-                            __name__,
-                            "Redireccion HTTP sin destino: %s"
-                            % status
-                        )
-
-                        return status, data, headers
-
-                    if redirect_count >= max_redirects:
-                        log(
-                            __name__,
-                            "Limite de redirecciones alcanzado"
-                        )
-
-                        return status, data, headers
-
-                    next_url = urljoin(
-                        current_url,
-                        location
-                    )
-
-                    log(
-                        __name__,
-                        "Redireccion HTTP %s: %s"
-                        % (status, next_url)
-                    )
-
-                    current_url = next_url
-                    continue
-
-                headers["X-Final-URL"] = current_url
-
-                return (
-                    status,
-                    data,
-                    headers
-                )
-
-            finally:
-
-                if response is not None:
-                    response.release_conn()
-
-        return 0, b"", {}
-
+            if response is not None:
+                response.release_conn()
     # --------------------------------------------------
     # ANALIZAR NOMBRE DEL ARCHIVO
     # --------------------------------------------------
@@ -200,7 +146,6 @@ class Buscador:
                 __name__,
                 "Error parseando fichero: %s" % str(e)
             )
-
             return {
                 "title": "",
                 "season": "0",
@@ -221,7 +166,6 @@ class Buscador:
 
             if isinstance(result, list):
                 return result
-
             if isinstance(result, dict):
 
                 for key in (
@@ -238,7 +182,6 @@ class Buscador:
 
                 if isinstance(result.get("episodes"), list):
                     return [result]
-
             log(
                 __name__,
                 "Formato JSON no reconocido"
@@ -261,7 +204,6 @@ class Buscador:
 
     @staticmethod
     def _get_number(value):
-
         if value is None or isinstance(value, bool):
             return None
 
@@ -284,7 +226,6 @@ class Buscador:
     # --------------------------------------------------
 
     def SearchShows(self, tvShowName, season, episode):
-
         query = "%s %dx%02d" % (
             tvShowName,
             int(season),
@@ -304,7 +245,6 @@ class Buscador:
         try:
 
             status, data, headers = self._request(url)
-
             if status != 200:
                 log(
                     __name__,
@@ -323,7 +263,6 @@ class Buscador:
 
                 show_id = item.get("show_id")
                 show_name = item.get("show_name")
-
                 if not show_id or not show_name:
                     continue
 
@@ -341,7 +280,6 @@ class Buscador:
             return shows
 
         except Exception as e:
-
             log(
                 __name__,
                 "Error buscando series: %s" % str(e)
@@ -359,7 +297,6 @@ class Buscador:
             self.urlRoot,
             "shows/%s" % show_id
         )
-
         log(
             __name__,
             "Consultando ficha de serie: %s" % url
@@ -380,16 +317,15 @@ class Buscador:
                 data,
                 "html.parser"
             )
+            # La web puede redirigir /shows/ID
+            # directamente a una página de episodio.
 
-            final_url = headers.get(
-                "X-Final-URL",
-                url
-            )
+            final_url = url
 
-            log(
-                __name__,
-                "URL final ficha serie: %s" % final_url
-            )
+            location = headers.get("Location")
+
+            if location:
+                final_url = urljoin(url, location)
 
             return {
                 "soup": soup,
@@ -398,7 +334,6 @@ class Buscador:
             }
 
         except Exception as e:
-
             log(
                 __name__,
                 "Error consultando serie: %s" % str(e)
@@ -420,7 +355,6 @@ class Buscador:
         for link in soup.select("a[href*='/episodes/']"):
 
             href = link.get("href", "")
-
             match = re.search(
                 r"/episodes/(\d+)",
                 href
@@ -438,7 +372,6 @@ class Buscador:
 
             # Buscar temporada y episodio en el enlace.
             # Ejemplo: dustfall-1x06-episode-6
-
             episode_match = re.search(
                 r"(\d{1,2})x(\d{1,2})",
                 href + " " + text,
@@ -458,7 +391,6 @@ class Buscador:
                     href
                 )
             }
-
         log(
             __name__,
             "Episodios extraídos: %s" % len(episodes)
@@ -478,41 +410,12 @@ class Buscador:
             return None
 
         soup = result["soup"]
+        episodes = self._extract_episode_links(soup)
 
         key = (
             int(season),
             int(episode)
         )
-
-        final_url = result["url"]
-
-        # Comprobar si la redireccion lleva directamente
-        # a una pagina de episodio.
-
-        match = re.search(
-            r"/episodes/(\d+)",
-            final_url
-        )
-
-        if match:
-
-            episode_id = match.group(1)
-
-            log(
-                __name__,
-                "Episodio encontrado mediante redireccion: %s"
-                % final_url
-            )
-
-            return {
-                "id": episode_id,
-                "url": final_url
-            }
-
-        # Si no hay redireccion directa a episodio,
-        # buscarlo entre los enlaces de la serie.
-
-        episodes = self._extract_episode_links(soup)
 
         if key in episodes:
 
@@ -524,6 +427,22 @@ class Buscador:
 
             return episodes[key]
 
+        # Si /shows/ID redirige directamente
+        # a un episodio, comprobar esa página.
+
+        final_url = result["url"]
+        match = re.search(
+            r"/episodes/(\d+)",
+            final_url
+        )
+
+        if match:
+
+            episode_links = self._extract_episode_links(soup)
+
+            if key in episode_links:
+                return episode_links[key]
+
         log(
             __name__,
             "No se encontró el episodio %sx%02d"
@@ -531,7 +450,6 @@ class Buscador:
         )
 
         return None
-
     # --------------------------------------------------
     # DESCARGAR HTML DE UN EPISODIO
     # --------------------------------------------------
@@ -551,14 +469,11 @@ class Buscador:
         try:
 
             status, data, headers = self._request(url)
-
             if status != 200:
-
                 log(
                     __name__,
                     "Error HTTP episodio: %s" % status
                 )
-
                 return None
 
             soup = BeautifulSoup(
@@ -576,12 +491,6 @@ class Buscador:
             )
 
             return None
-
-    # --------------------------------------------------
-    # EXTRAER VERSIONES Y SUBTITULOS
-    # --------------------------------------------------
-
-   
     # --------------------------------------------------
     # DIAGNOSTICO DE VERSIONES Y SUBTITULOS
     # --------------------------------------------------
@@ -594,7 +503,10 @@ class Buscador:
             log(__name__, "DIAG: HTML vacio")
             return results
 
-        languages = soup.find("div", id="languages")
+        languages = soup.find(
+            "div",
+            id="languages"
+        )
 
         if not languages:
             log(__name__, "DIAG: No existe div languages")
@@ -654,7 +566,6 @@ class Buscador:
 
         return results
 
-
     # --------------------------------------------------
     # FILTRAR IDIOMAS SOLICITADOS
     # --------------------------------------------------
@@ -663,7 +574,6 @@ class Buscador:
 
         if not languages:
             return True
-
         aliases = {
             "Spanish": ["es-es", "es-lat"],
             "Español": ["es-es", "es-lat"],
@@ -682,7 +592,6 @@ class Buscador:
             accepted.add(language.lower())
 
             for alias, codes in aliases.items():
-
                 if language.lower() == alias.lower():
                     accepted.update(codes)
 
@@ -697,7 +606,6 @@ class Buscador:
 
     @staticmethod
     def _language_name(code):
-
         names = {
             "es-es": "Español (España)",
             "es-lat": "Español (Latinoamérica)",
@@ -715,7 +623,6 @@ class Buscador:
     # --------------------------------------------------
     # BUSQUEDA PRINCIPAL PARA KODI
     # --------------------------------------------------
-
     def GetMatchingSubtitles(
         self,
         tvShowName,
@@ -740,7 +647,6 @@ class Buscador:
             # ------------------------------------------
             # BUSCAR SERIES
             # ------------------------------------------
-
             shows = self.SearchShows(
                 tvShowName,
                 season,
@@ -761,7 +667,6 @@ class Buscador:
             # ------------------------------------------
 
             for show in shows:
-
                 show_id = show["show_id"]
                 show_name = show["show_name"]
 
@@ -781,7 +686,6 @@ class Buscador:
 
                 if not episode:
                     continue
-
                 # --------------------------------------
                 # DESCARGAR HTML DEL EPISODIO
                 # --------------------------------------
@@ -796,7 +700,6 @@ class Buscador:
                 # --------------------------------------
                 # EXTRAER VERSIONES
                 # --------------------------------------
-
                 versions = self._extract_subtitles(
                     soup
                 )
@@ -815,7 +718,6 @@ class Buscador:
 
                     language = version["language"]
                     code = version["language_code"]
-
                     subtitle = Subtitle(
                         tvShowName=show_name,
                         season=int(season),
@@ -833,7 +735,6 @@ class Buscador:
                         link=version["url"],
                         version=version["version"]
                     )
-
                     # Guardar información adicional.
 
                     subtitle.subtitle_id = version["id"]
@@ -850,7 +751,6 @@ class Buscador:
             )
 
             return subtitles
-
         except Exception as e:
 
             log(
@@ -869,7 +769,6 @@ class Buscador:
         try:
 
             url = subtitle.link
-
             log(
                 __name__,
                 "Descargando subtitulo: %s" % url
@@ -892,7 +791,6 @@ class Buscador:
                     __name__,
                     "Descarga vacia"
                 )
-
                 return False
 
             # ------------------------------------------
@@ -907,7 +805,6 @@ class Buscador:
             # ------------------------------------------
             # PROCESAR ZIP
             # ------------------------------------------
-
             if zipfile.is_zipfile(BytesIO(data)):
 
                 with zipfile.ZipFile(
@@ -922,7 +819,6 @@ class Buscador:
                             (".srt", ".ass", ".ssa", ".sub", ".txt")
                         )
                     ]
-
                     if not files:
 
                         log(
@@ -939,7 +835,6 @@ class Buscador:
             else:
 
                 content = data
-
             # ------------------------------------------
             # GUARDAR ARCHIVO
             # ------------------------------------------
@@ -957,7 +852,6 @@ class Buscador:
             return True
 
         except Exception as e:
-
             log(
                 __name__,
                 "Error descargando subtitulo: %s" % str(e)
