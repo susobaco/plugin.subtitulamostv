@@ -18,11 +18,9 @@ from urllib3.util import Timeout
 
 from bs4 import BeautifulSoup
 
-LIB_PATH = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "resources",
-    "lib"
-)
+import sys
+
+LIB_PATH = os.path.dirname(os.path.abspath(__file__))
 
 if LIB_PATH not in sys.path:
     sys.path.insert(0, LIB_PATH)
