@@ -5,7 +5,7 @@
 Subtitulamos.tv
 Kodi 21.3 - Python 3.12.3
 
-Gestión de búsquedas y descargas de subtítulos.
+Buscador y descargador de subtitulos.
 """
 
 import os
@@ -23,7 +23,7 @@ import xbmcvfs
 
 
 # ==================================================
-# CONFIGURACIÓN
+# CONFIGURACION
 # ==================================================
 
 ADDON = xbmcaddon.Addon()
@@ -82,7 +82,7 @@ def notification(message, error=False):
 
     except Exception as e:
 
-        log(__name__, "Error mostrando notificación: %s" % e)
+        log(__name__, "Error mostrando notificacion: %s" % e)
 
 
 def get_handle():
@@ -119,7 +119,7 @@ def get_params(string=''):
 
     except (ValueError, TypeError) as e:
 
-        log(__name__, "Error leyendo parámetros: %s" % e)
+        log(__name__, "Error leyendo parametros: %s" % e)
         return {}
 
 
@@ -160,7 +160,93 @@ def get_video_filename(path):
 
 
 # ==================================================
-# BÚSQUEDA DE SUBTÍTULOS
+# OBTENER INFORMACION DEL VIDEO
+# ==================================================
+
+def get_video_info(item, buscador):
+
+    filename = get_video_filename(
+        item.get('file_original_path', '')
+    )
+
+    file_info = {}
+
+    # Analizar nombre del archivo.
+
+    if filename:
+
+        file_info = buscador.ParseFile(
+            filename
+        ) or {}
+
+    # Complementar con el titulo de Kodi.
+
+    if (
+        not file_info.get('season')
+        or not file_info.get('episode')
+    ):
+
+        title_info = buscador.ParseFile(
+            item.get('title', '')
+        ) or {}
+
+        for key, value in title_info.items():
+
+            if key not in file_info or not file_info[key]:
+                file_info[key] = value
+
+    # Temporada.
+
+    season = get_number(
+        file_info.get('season')
+    )
+
+    if season is None:
+
+        season = get_number(
+            item.get('season')
+        )
+
+    # Episodio.
+
+    episode = get_number(
+        file_info.get('episode')
+    )
+
+    if episode is None:
+
+        episode = get_number(
+            item.get('episode')
+        )
+
+    # Nombre de la serie.
+
+    if item.get('mansearch'):
+
+        search_title = item.get(
+            'mansearchstr',
+            ''
+        ).strip()
+
+    else:
+
+        search_title = (
+            item.get('tvshow', '').strip()
+            or file_info.get('title', '').strip()
+            or item.get('title', '').strip()
+        )
+
+    return {
+        'title': search_title,
+        'season': season,
+        'episode': episode,
+        'filename': filename,
+        'file_info': file_info
+    }
+
+
+# ==================================================
+# BUSQUEDA DE SUBTITULOS
 # ==================================================
 
 def Search(item):
@@ -170,79 +256,17 @@ def Search(item):
         buscador = Buscador()
 
         # ------------------------------------------
-        # ANALIZAR NOMBRE DEL ARCHIVO
+        # INFORMACION DEL VIDEO
         # ------------------------------------------
 
-        filename = get_video_filename(
-            item.get('file_original_path', '')
+        video = get_video_info(
+            item,
+            buscador
         )
 
-        fileInfo = {}
-
-        if filename:
-
-            fileInfo = buscador.ParseFile(
-                filename
-            ) or {}
-
-        # Recuperar información del título de Kodi.
-
-        if (
-            not fileInfo.get('season')
-            or not fileInfo.get('episode')
-        ):
-
-            title_info = buscador.ParseFile(
-                item.get('title', '')
-            ) or {}
-
-            for key, value in title_info.items():
-
-                if key not in fileInfo or not fileInfo[key]:
-                    fileInfo[key] = value
-
-        # ------------------------------------------
-        # TEMPORADA Y EPISODIO
-        # ------------------------------------------
-
-        season = get_number(
-            fileInfo.get('season')
-        )
-
-        episode = get_number(
-            fileInfo.get('episode')
-        )
-
-        if season is None:
-
-            season = get_number(
-                item.get('season')
-            )
-
-        if episode is None:
-
-            episode = get_number(
-                item.get('episode')
-            )
-
-        # ------------------------------------------
-        # NOMBRE DE LA SERIE
-        # ------------------------------------------
-
-        if item.get('mansearch'):
-
-            search_title = item.get(
-                'mansearchstr',
-                ''
-            ).strip()
-
-        else:
-
-            search_title = (
-                item.get('tvshow', '').strip()
-                or fileInfo.get('title', '').strip()
-                or item.get('title', '').strip()
-            )
+        search_title = video['title']
+        season = video['season']
+        episode = video['episode']
 
         if not search_title:
 
@@ -252,10 +276,6 @@ def Search(item):
             )
 
             return
-
-        # ------------------------------------------
-        # VALIDAR INFORMACIÓN
-        # ------------------------------------------
 
         if season is None or episode is None:
 
@@ -273,13 +293,17 @@ def Search(item):
             return
 
         # ------------------------------------------
-        # BUSCAR
+        # BUSQUEDA
         # ------------------------------------------
 
         log(
             __name__,
             "Buscando: %s S%02dE%02d"
-            % (search_title, season, episode)
+            % (
+                search_title,
+                season,
+                episode
+            )
         )
 
         subtitles = buscador.GetMatchingSubtitles(
@@ -288,103 +312,156 @@ def Search(item):
             '{:02d}'.format(episode)
         )
 
+        if not subtitles:
+
+            log(
+                __name__,
+                "No se encontraron subtitulos"
+            )
+
+            notification(
+                "No se encontraron subtitulos"
+            )
+
+            return
+
+        # ------------------------------------------
+        # MOSTRAR RESULTADOS
+        # ------------------------------------------
+
+        handle = get_handle()
+
+        if handle is None:
+            return
+
+        added = 0
+
+        for subtitle in subtitles:
+
+            try:
+
+                if not subtitle.link:
+                    continue
+
+                query = urlencode({
+                    'action': 'download',
+                    'link': subtitle.link
+                })
+
+                url = 'plugin://%s/?%s' % (
+                    ADDON_ID,
+                    query
+                )
+
+                subtitle_season = (
+                    subtitle.season
+                    if subtitle.season is not None
+                    else '?'
+                )
+
+                subtitle_episode = (
+                    subtitle.episode
+                    if subtitle.episode is not None
+                    else '?'
+                )
+
+                # Idioma.
+
+                label = (
+                    subtitle.language
+                    or 'Desconocido'
+                )
+
+                # Informacion adicional.
+
+                version = subtitle.version or ''
+
+                percentage = getattr(
+                    subtitle,
+                    'percentage',
+                    ''
+                )
+
+                comment = getattr(
+                    subtitle,
+                    'comment',
+                    ''
+                )
+
+                description = '%s - S%02dE%02d - %s' % (
+                    subtitle.tvShowName or search_title,
+                    int(subtitle_season)
+                    if str(subtitle_season).isdigit()
+                    else 0,
+                    int(subtitle_episode)
+                    if str(subtitle_episode).isdigit()
+                    else 0,
+                    version
+                )
+
+                if percentage:
+                    description += ' - %s' % percentage
+
+                if comment:
+                    description += ' - %s' % comment
+
+                listitem = xbmcgui.ListItem(
+                    label=label,
+                    label2=description
+                )
+
+                xbmcplugin.addDirectoryItem(
+                    handle=handle,
+                    url=url,
+                    listitem=listitem,
+                    isFolder=False
+                )
+
+                added += 1
+
+                log(
+                    __name__,
+                    "Resultado: %s | %s | %s"
+                    % (
+                        label,
+                        version,
+                        percentage
+                    )
+                )
+
+            except Exception as e:
+
+                log(
+                    __name__,
+                    "Error mostrando resultado: %s" % str(e)
+                )
+
+        log(
+            __name__,
+            "Resultados añadidos a Kodi: %d" % added
+        )
+
+        if added == 0:
+
+            notification(
+                "No hay subtitulos disponibles"
+            )
+
     except Exception as e:
 
         log(
             __name__,
-            "Error buscando subtítulos: %s" % str(e)
+            "Error buscando subtitulos: %s" % str(e)
         )
 
         notification(
-            "Error al buscar subtítulos",
+            "Error al buscar subtitulos",
             True
         )
 
-        return
-
-    # ==================================================
-    # MOSTRAR RESULTADOS
-    # ==================================================
-
-    if not subtitles:
-
-        notification("No se encontraron subtítulos")
-        return
-
-    handle = get_handle()
-
-    if handle is None:
-        return
-
-    added = 0
-
-    for subtitle in subtitles:
-
-        try:
-
-            if not subtitle.link:
-                continue
-
-            query = urlencode({
-                'action': 'download',
-                'link': subtitle.link
-            })
-
-            url = 'plugin://%s/?%s' % (
-                ADDON_ID,
-                query
-            )
-
-            subtitle_season = (
-                subtitle.season
-                if subtitle.season is not None
-                else '?'
-            )
-
-            subtitle_episode = (
-                subtitle.episode
-                if subtitle.episode is not None
-                else '?'
-            )
-
-            label = subtitle.language or 'Desconocido'
-
-            label2 = '%s - %s %sx%s - %s' % (
-                subtitle.tvShowName or search_title,
-                subtitle.text or '',
-                subtitle_season,
-                subtitle_episode,
-                subtitle.version or ''
-            )
-
-            listitem = xbmcgui.ListItem(
-                label=label,
-                label2=label2
-            )
-
-            xbmcplugin.addDirectoryItem(
-                handle=handle,
-                url=url,
-                listitem=listitem,
-                isFolder=False
-            )
-
-            added += 1
-
-        except Exception as e:
-
-            log(
-                __name__,
-                "Error mostrando resultado: %s" % str(e)
-            )
-
-    log(
-        __name__,
-        "Resultados añadidos a Kodi: %d" % added
-    )
 
 # ==================================================
-# DESCARGA DE SUBTÍTULOS
+# DESCARGA DE SUBTITULOS
 # ==================================================
 
 def Download(link):
@@ -392,13 +469,12 @@ def Download(link):
     if not link:
 
         notification(
-            "Enlace de descarga vacío",
+            "Enlace de descarga vacio",
             True
         )
 
         return
 
-    # Nombre temporal único.
     path = os.path.join(
         TEMP_PATH,
         '%s.srt' % uuid.uuid4().hex
@@ -415,8 +491,7 @@ def Download(link):
             path
         )
 
-        # El buscador puede devolver otra extensión
-        # si ha extraído un archivo ZIP.
+        # Recuperar ruta devuelta.
 
         if isinstance(result, str) and result:
             actual_path = result
@@ -426,13 +501,13 @@ def Download(link):
         if not os.path.isfile(actual_path):
 
             raise IOError(
-                "No se ha generado el archivo de subtítulos"
+                "No se ha generado el archivo de subtitulos"
             )
 
         if os.path.getsize(actual_path) == 0:
 
             raise IOError(
-                "El archivo descargado está vacío"
+                "El archivo descargado esta vacio"
             )
 
         log(
@@ -444,8 +519,6 @@ def Download(link):
 
         if handle is None:
             return
-
-        # Entregar el archivo a Kodi.
 
         listitem = xbmcgui.ListItem(
             label=os.path.basename(actual_path)
@@ -483,17 +556,17 @@ def Download(link):
 
         log(
             __name__,
-            "Error descargando subtítulo: %s" % str(e)
+            "Error descargando subtitulo: %s" % str(e)
         )
 
         notification(
-            "Error al descargar el subtítulo",
+            "Error al descargar el subtitulo",
             True
         )
 
 
 # ==================================================
-# EJECUCIÓN PRINCIPAL
+# EJECUCION PRINCIPAL
 # ==================================================
 
 def main():
@@ -510,14 +583,14 @@ def main():
         action = params.get('action')
 
         # ------------------------------------------
-        # BÚSQUEDA
+        # BUSQUEDA
         # ------------------------------------------
 
         if action in ('search', 'manualsearch'):
 
             log(
                 __name__,
-                "Iniciando búsqueda de subtítulos"
+                "Iniciando busqueda de subtitulos"
             )
 
             try:
@@ -564,7 +637,7 @@ def main():
                 'file_original_path': playing_file
             }
 
-            # Compatibilidad con búsqueda manual.
+            # Busqueda manual.
 
             if 'searchstring' in params:
 
@@ -584,7 +657,7 @@ def main():
 
             log(
                 __name__,
-                "Iniciando descarga de subtítulo"
+                "Iniciando descarga de subtitulo"
             )
 
             Download(
@@ -595,14 +668,14 @@ def main():
 
             log(
                 __name__,
-                "Acción desconocida: %s" % str(action)
+                "Accion desconocida: %s" % str(action)
             )
 
     except Exception as e:
 
         log(
             __name__,
-            "Error en ejecución principal: %s" % str(e)
+            "Error en ejecucion principal: %s" % str(e)
         )
 
         notification(
