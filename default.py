@@ -56,8 +56,6 @@ if LIB_PATH not in sys.path:
 from Utilidades import log
 from buscadorsubtitulamos import Buscador
 
-
-# Crear carpeta temporal sin borrar archivos anteriores.
 os.makedirs(TEMP_PATH, exist_ok=True)
 
 
@@ -66,9 +64,9 @@ os.makedirs(TEMP_PATH, exist_ok=True)
 # ==================================================
 
 def notification(message, error=False):
-    """Mostrar notificaciones de Kodi."""
 
     try:
+
         icon = (
             xbmcgui.NOTIFICATION_ERROR
             if error
@@ -83,22 +81,22 @@ def notification(message, error=False):
         )
 
     except Exception as e:
+
         log(__name__, "Error mostrando notificación: %s" % e)
 
 
 def get_handle():
-    """Obtener identificador del plugin."""
 
     try:
         return int(sys.argv[1])
 
     except (IndexError, ValueError, TypeError):
-        log(__name__, "No se pudo obtener el identificador del plugin")
+
+        log(__name__, "No se pudo obtener el identificador")
         return None
 
 
 def get_params(string=''):
-    """Leer y decodificar parámetros de la URL."""
 
     if not string and len(sys.argv) > 2:
         string = sys.argv[2]
@@ -107,10 +105,9 @@ def get_params(string=''):
         return {}
 
     try:
-        string = string.lstrip('?')
 
         parsed = parse_qs(
-            string,
+            string.lstrip('?'),
             keep_blank_values=True
         )
 
@@ -121,12 +118,12 @@ def get_params(string=''):
         }
 
     except (ValueError, TypeError) as e:
+
         log(__name__, "Error leyendo parámetros: %s" % e)
         return {}
 
 
 def get_info_label(label):
-    """Obtener información de Kodi de forma segura."""
 
     try:
         return xbmc.getInfoLabel(label).strip()
@@ -136,16 +133,6 @@ def get_info_label(label):
 
 
 def get_number(value):
-    """
-    Convertir temporada o episodio a entero.
-
-    Acepta valores como:
-        1
-        '01'
-        'Episode 02'
-
-    Devuelve None si no encuentra un número.
-    """
 
     if value is None or isinstance(value, bool):
         return None
@@ -163,12 +150,10 @@ def get_number(value):
 
 
 def get_video_filename(path):
-    """Obtener el nombre del archivo sin directorios."""
 
     if not path:
         return ''
 
-    # Normalizar separadores Windows y Linux.
     path = str(path).replace('\\', '/')
 
     return path.rsplit('/', 1)[-1]
@@ -179,7 +164,6 @@ def get_video_filename(path):
 # ==================================================
 
 def Search(item):
-    """Buscar subtítulos y mostrar los resultados en Kodi."""
 
     try:
 
@@ -196,11 +180,17 @@ def Search(item):
         fileInfo = {}
 
         if filename:
-            fileInfo = buscador.ParseFile(filename) or {}
 
-        # Compatibilidad con el título proporcionado
-        # por Kodi si no hay información del archivo.
-        if not fileInfo.get('season') or not fileInfo.get('episode'):
+            fileInfo = buscador.ParseFile(
+                filename
+            ) or {}
+
+        # Recuperar información del título de Kodi.
+
+        if (
+            not fileInfo.get('season')
+            or not fileInfo.get('episode')
+        ):
 
             title_info = buscador.ParseFile(
                 item.get('title', '')
@@ -223,13 +213,14 @@ def Search(item):
             fileInfo.get('episode')
         )
 
-        # Recuperar valores proporcionados por Kodi.
         if season is None:
+
             season = get_number(
                 item.get('season')
             )
 
         if episode is None:
+
             episode = get_number(
                 item.get('episode')
             )
@@ -247,8 +238,6 @@ def Search(item):
 
         else:
 
-            # En series, Kodi proporciona el título
-            # mediante VideoPlayer.TVshowtitle.
             search_title = (
                 item.get('tvshow', '').strip()
                 or fileInfo.get('title', '').strip()
@@ -256,14 +245,18 @@ def Search(item):
             )
 
         if not search_title:
+
             notification(
                 "No se pudo identificar la serie",
                 True
             )
+
             return
 
-        # No realizar búsquedas con temporada o episodio
-        # inventados cuando Kodi no proporciona información.
+        # ------------------------------------------
+        # VALIDAR INFORMACIÓN
+        # ------------------------------------------
+
         if season is None or episode is None:
 
             log(
@@ -273,13 +266,14 @@ def Search(item):
             )
 
             notification(
-                "No se pudo identificar la temporada y el episodio",
+                "No se pudo identificar temporada y episodio",
                 True
             )
+
             return
 
         # ------------------------------------------
-        # EJECUTAR BÚSQUEDA
+        # BUSCAR
         # ------------------------------------------
 
         log(
@@ -305,13 +299,15 @@ def Search(item):
             "Error al buscar subtítulos",
             True
         )
+
         return
 
-    # ----------------------------------------------
+    # ==================================================
     # MOSTRAR RESULTADOS
-    # ----------------------------------------------
+    # ==================================================
 
     if not subtitles:
+
         notification("No se encontraron subtítulos")
         return
 
@@ -387,26 +383,28 @@ def Search(item):
         "Resultados añadidos a Kodi: %d" % added
     )
 
-
 # ==================================================
 # DESCARGA DE SUBTÍTULOS
 # ==================================================
 
 def Download(link):
-    """Descargar el subtítulo seleccionado."""
 
     if not link:
+
         notification(
             "Enlace de descarga vacío",
             True
         )
+
         return
 
-    # Cada descarga utiliza un nombre diferente.
+    # Nombre temporal único.
     path = os.path.join(
         TEMP_PATH,
         '%s.srt' % uuid.uuid4().hex
     )
+
+    actual_path = path
 
     try:
 
@@ -417,53 +415,71 @@ def Download(link):
             path
         )
 
-        # Admitir que el método devuelva la ruta
-        # o que simplemente escriba el archivo.
-        if result and isinstance(result, str):
-            path = result
+        # El buscador puede devolver otra extensión
+        # si ha extraído un archivo ZIP.
 
-        # Comprobar archivo descargado.
-        if not os.path.isfile(path):
+        if isinstance(result, str) and result:
+            actual_path = result
+
+        # Comprobar archivo.
+
+        if not os.path.isfile(actual_path):
+
             raise IOError(
                 "No se ha generado el archivo de subtítulos"
             )
 
-        if os.path.getsize(path) == 0:
+        if os.path.getsize(actual_path) == 0:
+
             raise IOError(
                 "El archivo descargado está vacío"
             )
+
+        log(
+            __name__,
+            "Archivo descargado: %s" % actual_path
+        )
 
         handle = get_handle()
 
         if handle is None:
             return
 
+        # Entregar el archivo a Kodi.
+
         listitem = xbmcgui.ListItem(
-            label=os.path.basename(path)
+            label=os.path.basename(actual_path)
         )
 
         xbmcplugin.addDirectoryItem(
             handle=handle,
-            url=path,
+            url=actual_path,
             listitem=listitem,
             isFolder=False
         )
 
         log(
             __name__,
-            "Subtítulo descargado correctamente: %s" % path
+            "Descarga finalizada correctamente"
         )
 
     except Exception as e:
 
-        # Eliminar archivo incompleto.
-        if os.path.isfile(path):
+        # Limpiar archivos incompletos.
 
-            try:
-                os.remove(path)
+        for candidate in (
+            actual_path,
+            path,
+            path + '.part'
+        ):
 
-            except OSError:
-                pass
+            if os.path.isfile(candidate):
+
+                try:
+                    os.remove(candidate)
+
+                except OSError:
+                    pass
 
         log(
             __name__,
@@ -481,7 +497,6 @@ def Download(link):
 # ==================================================
 
 def main():
-    """Punto de entrada del addon."""
 
     handle = get_handle()
 
@@ -495,7 +510,7 @@ def main():
         action = params.get('action')
 
         # ------------------------------------------
-        # BÚSQUEDA AUTOMÁTICA O MANUAL
+        # BÚSQUEDA
         # ------------------------------------------
 
         if action in ('search', 'manualsearch'):
@@ -506,14 +521,19 @@ def main():
             )
 
             try:
-                playing_file = xbmc.Player().getPlayingFile()
+
+                playing_file = (
+                    xbmc.Player().getPlayingFile()
+                )
 
             except Exception:
                 playing_file = ''
 
             item = {
+
                 'temp': False,
                 'rar': False,
+
                 'mansearch': action == 'manualsearch',
 
                 'year': get_info_label(
@@ -544,7 +564,8 @@ def main():
                 'file_original_path': playing_file
             }
 
-            # Compatibilidad con parámetros de búsqueda manual.
+            # Compatibilidad con búsqueda manual.
+
             if 'searchstring' in params:
 
                 item['mansearch'] = True
@@ -592,6 +613,7 @@ def main():
     finally:
 
         try:
+
             xbmcplugin.endOfDirectory(handle)
 
         except Exception as e:
