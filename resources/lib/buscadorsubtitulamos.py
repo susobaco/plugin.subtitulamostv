@@ -101,7 +101,6 @@ class Buscador:
     # PETICIONES HTTP
     # --------------------------------------------------
 
-   
     def _request(self, url):
 
         current_url = url
@@ -123,6 +122,39 @@ class Buscador:
 
                 status = response.status
                 data = response.data
+                headers = dict(response.headers)
+
+                if status in (301, 302, 303, 307, 308):
+
+                    location = headers.get("Location")
+
+                    if not location or redirect_count >= max_redirects:
+                        return status, data, headers
+
+                    current_url = urljoin(
+                        current_url,
+                        location
+                    )
+
+                    log(
+                        __name__,
+                        "Redireccion HTTP %s: %s"
+                        % (status, current_url)
+                    )
+
+                    continue
+
+                headers["X-Final-URL"] = current_url
+
+                return status, data, headers
+
+            finally:
+
+                if response is not None:
+                    response.release_conn()
+
+        return 0, b"", {}
+
                 headers = dict(response.headers)
 
                 if status in (301, 302, 303, 307, 308):
