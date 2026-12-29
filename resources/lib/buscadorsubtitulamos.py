@@ -378,12 +378,7 @@ class Buscador:
             # La web puede redirigir /shows/ID
             # directamente a una página de episodio.
 
-            final_url = url
-
-            location = headers.get("Location")
-
-            if location:
-                final_url = urljoin(url, location)
+            final_url = headers.get("X-Final-URL", url)
 
             return {
                 "soup": soup,
