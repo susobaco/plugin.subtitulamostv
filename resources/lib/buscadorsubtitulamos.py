@@ -534,6 +534,11 @@ class Buscador:
                 "Error en búsqueda: %s" % str(e)
             )
 
+            for show in tvShows:
+
+                if isinstance(show, dict):
+                    self._inspect_show_page(show)
+                    
             return foundSubtitles
 
         # ----------------------------------------------
