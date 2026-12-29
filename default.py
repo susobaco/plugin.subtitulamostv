@@ -18,6 +18,14 @@ from urllib3.util import Timeout
 
 from bs4 import BeautifulSoup
 
+import sys
+
+ADDON_PATH = os.path.dirname(os.path.abspath(__file__))
+LIB_PATH = os.path.join(ADDON_PATH, "resources", "lib")
+
+if LIB_PATH not in sys.path:
+    sys.path.insert(0, LIB_PATH)
+
 import PTN
 
 from Utilidades import log
