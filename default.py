@@ -425,7 +425,8 @@ def Search(item):
             if flag_code:
 
                 listitem.setArt({
-                    "thumb": flag_code
+                   "thumb": flag_code,
+                   "icon": flag_code
                 })
 
             log(
