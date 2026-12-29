@@ -10,6 +10,7 @@ Compatible con Python 3.12
 import os
 import sys
 import uuid
+import re
 from urllib.parse import urlencode, parse_qs
 
 import xbmc
@@ -122,13 +123,59 @@ def get_video_info():
         "VideoPlayer.Year"
     )
 
-    item["file_original_path"] = (
-        xbmc.Player().getPlayingFile()
-    )
+    try:
+        item["file_original_path"] = (
+            xbmc.Player().getPlayingFile()
+        )
+    except Exception:
+        item["file_original_path"] = ""
 
     item["3let_language"] = []
 
+    log(
+        __name__,
+        "INFORMACION KODI: titulo='%s', serie='%s', "
+        "temporada='%s', episodio='%s', archivo='%s'"
+        % (
+            item["title"],
+            item["tvshow"],
+            item["season"],
+            item["episode"],
+            item["file_original_path"]
+        )
+    )
+
     return item
+
+
+# ==================================================
+# VALIDAR TITULO DE SERIE
+# ==================================================
+
+def valid_show_name(name):
+
+    name = str(name or "").strip()
+
+    if not name:
+        return False
+
+    # Evitar utilizar titulos genericos de episodios.
+
+    if re.match(
+        r"^(episodio|episode|capitulo|chapter)\s*\d*$",
+        name,
+        re.I
+    ):
+        return False
+
+    if re.match(
+        r"^s\d{1,2}e\d{1,2}$",
+        name,
+        re.I
+    ):
+        return False
+
+    return True
 
 
 # ==================================================
@@ -143,18 +190,52 @@ def Search(item):
 
         buscador = Buscador()
 
-        title = item.get("title", "")
+        title = item.get("title", "").strip()
+        kodi_tvshow = item.get("tvshow", "").strip()
 
-        if not title:
-            title = item.get("tvshow", "")
+        # PTN se utiliza para obtener temporada y episodio,
+        # pero no debe imponerse sobre el nombre de serie
+        # que Kodi proporciona.
 
-        file_info = buscador.ParseFile(title)
+        file_info = {}
 
-        tvshow = (
-            file_info.get("title")
-            or item.get("tvshow")
+        parse_source = (
+            item.get("file_original_path")
             or title
         )
+
+        if parse_source:
+            file_info = buscador.ParseFile(
+                parse_source
+            )
+
+        # PRIORIDAD:
+        # 1. Nombre de serie de Kodi.
+        # 2. Nombre extraido del archivo.
+        # 3. Titulo original, si es valido.
+
+        parsed_title = str(
+            file_info.get("title") or ""
+        ).strip()
+
+        if valid_show_name(kodi_tvshow):
+
+            tvshow = kodi_tvshow
+
+        elif valid_show_name(parsed_title):
+
+            tvshow = parsed_title
+
+        elif valid_show_name(title):
+
+            tvshow = title
+
+        else:
+
+            tvshow = ""
+
+        # Temporada y episodio:
+        # Primero los datos de PTN y después Kodi.
 
         season = (
             file_info.get("season")
@@ -168,16 +249,46 @@ def Search(item):
             or "0"
         )
 
-        season = int(season)
-        episode = int(episode)
+        try:
+            season = int(season)
+            episode = int(episode)
 
-        if not tvshow or season <= 0 or episode <= 0:
+        except (ValueError, TypeError):
 
             log(
                 __name__,
-                "Datos insuficientes para buscar: "
-                "%s S%sE%s"
-                % (tvshow, season, episode)
+                "Temporada o episodio no validos"
+            )
+
+            return
+
+        # Busqueda manual.
+
+        if item.get("mansearch"):
+
+            manual_name = item.get(
+                "mansearchstr",
+                ""
+            ).strip()
+
+            if valid_show_name(manual_name):
+                tvshow = manual_name
+
+        if (
+            not valid_show_name(tvshow)
+            or season <= 0
+            or episode <= 0
+        ):
+
+            log(
+                __name__,
+                "Datos insuficientes: serie='%s' "
+                "S%sE%s"
+                % (
+                    tvshow,
+                    season,
+                    episode
+                )
             )
 
             return
@@ -185,15 +296,21 @@ def Search(item):
         log(
             __name__,
             "Iniciando busqueda: %s S%02dE%02d"
-            % (tvshow, season, episode)
+            % (
+                tvshow,
+                season,
+                episode
+            )
         )
 
-        if item.get("mansearch"):
-
-            tvshow = item.get(
-                "mansearchstr",
-                tvshow
+        log(
+            __name__,
+            "Origen serie: Kodi='%s', PTN='%s'"
+            % (
+                kodi_tvshow,
+                parsed_title
             )
+        )
 
         subtitles = buscador.GetMatchingSubtitles(
             tvshow,
@@ -281,10 +398,12 @@ def Download(params):
         link = params.get("link", "")
 
         if not link:
+
             log(
                 __name__,
                 "No se recibio enlace de descarga"
             )
+
             return
 
         buscador = Buscador()
@@ -422,10 +541,11 @@ except Exception as e:
     )
 
     try:
+
         xbmcplugin.endOfDirectory(
             HANDLE,
             succeeded=False
         )
+
     except Exception:
         pass
-
