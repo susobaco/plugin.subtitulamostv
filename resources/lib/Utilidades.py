@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 
-import xbmc
 import unicodedata
+import xbmc
 
 
 def log(module, msg):
-    xbmc.log((u"### [%s] - %s" % (module, msg)
-              ).encode('utf-8'), level=xbmc.LOGERROR)
+    """Escribe un mensaje en el log de Kodi."""
+    xbmc.log("[### %s] - %s" % (module, msg), level=xbmc.LOGERROR)
 
 
 def normalizeString(str):
-    return unicodedata.normalize('NFKD', unicode(unicode(str, 'utf-8'))).encode('ascii', 'ignore')
+    """Normaliza una cadena de texto eliminando acentos y caracteres especiales."""
+    # En Python 3, str ya es unicode, no hace falta unicode()
+    return unicodedata.normalize('NFKD', str).encode('ascii', 'ignore').decode('ascii')
+    
