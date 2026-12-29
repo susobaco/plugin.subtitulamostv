@@ -450,9 +450,11 @@ def Search(item):
 
             if icon_path:
 
+                # Imagen de bandera del idioma
                 listitem.setArt({
-                    "thumb": icon_path,
-                    "icon": icon_path
+                    "thumb": subtitle.languageIcon,
+                    "icon": subtitle.languageIcon,
+                    "poster": subtitle.languageIcon
                 })
 
             log(
