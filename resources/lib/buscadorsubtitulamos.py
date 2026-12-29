@@ -101,30 +101,62 @@ class Buscador:
     # PETICIONES HTTP
     # --------------------------------------------------
 
+   
     def _request(self, url):
 
-        response = None
+        current_url = url
+        max_redirects = 5
 
-        try:
-            response = self.http.request(
-                "GET",
-                url,
-                timeout=self.timeout,
-                retries=False,
-                redirect=True,
-                preload_content=True
-            )
+        for redirect_count in range(max_redirects + 1):
 
-            return (
-                response.status,
-                response.data,
-                response.headers
-            )
+            response = None
 
-        finally:
+            try:
+                response = self.http.request(
+                    "GET",
+                    current_url,
+                    timeout=self.timeout,
+                    retries=False,
+                    redirect=False,
+                    preload_content=True
+                )
 
-            if response is not None:
-                response.release_conn()
+                status = response.status
+                data = response.data
+                headers = dict(response.headers)
+
+                if status in (301, 302, 303, 307, 308):
+
+                    location = headers.get("Location")
+
+                    if not location or redirect_count >= max_redirects:
+                        return status, data, headers
+
+                    next_url = urljoin(
+                        current_url,
+                        location
+                    )
+
+                    log(
+                        __name__,
+                        "Redireccion HTTP %s: %s"
+                        % (status, next_url)
+                    )
+
+                    current_url = next_url
+                    continue
+
+                headers["X-Final-URL"] = current_url
+
+                return status, data, headers
+
+            finally:
+
+                if response is not None:
+                    response.release_conn()
+
+        return 0, b"", {}
+
     # --------------------------------------------------
     # ANALIZAR NOMBRE DEL ARCHIVO
     # --------------------------------------------------
