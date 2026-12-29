@@ -581,212 +581,79 @@ class Buscador:
     # EXTRAER VERSIONES Y SUBTITULOS
     # --------------------------------------------------
 
+   
+    # --------------------------------------------------
+    # DIAGNOSTICO DE VERSIONES Y SUBTITULOS
+    # --------------------------------------------------
+
     def _extract_subtitles(self, soup):
 
         results = []
 
         if soup is None:
+            log(__name__, "DIAG: HTML vacio")
             return results
 
-        languages = soup.find(
-            "div",
-            id="languages"
-        )
+        languages = soup.find("div", id="languages")
 
         if not languages:
-
-            log(
-                __name__,
-                "No se encuentra el bloque languages"
-            )
-
+            log(__name__, "DIAG: No existe div languages")
             return results
 
-        containers = languages.select(
-            ".version-container"
-        )
+        containers = languages.select(".version-container")
 
         log(
             __name__,
-            "Versiones encontradas: %s" % len(containers)
+            "DIAG: Contenedores: %s" % len(containers)
         )
 
-        for container in containers:
+        for index, container in enumerate(containers):
 
-            try:
+            log(
+                __name__,
+                "DIAG: VERSION %s HTML: %s"
+                % (index + 1, str(container)[:5000])
+            )
 
-                # --------------------------------------
-                # FORMULARIO DE PROPIEDADES
-                # --------------------------------------
+            forms = container.find_all("form")
 
-                form = container.find(
-                    "form",
-                    action=re.compile(
-                        r"subtitles/\d+/properties"
-                    )
-                )
+            log(
+                __name__,
+                "DIAG: Formularios: %s" % len(forms)
+            )
 
-                if not form:
-                    continue
-
-                action = form.get(
-                    "action",
-                    ""
-                )
-
-                match = re.search(
-                    r"subtitles/(\d+)/properties",
-                    action
-                )
-
-                if not match:
-                    continue
-
-                subtitle_id = match.group(1)
-
-                # --------------------------------------
-                # IDIOMA
-                # --------------------------------------
-
-                language_select = form.find(
-                    "select",
-                    attrs={"name": "lang"}
-                )
-
-                if not language_select:
-                    continue
-
-                selected = language_select.find(
-                    "option",
-                    selected=True
-                )
-
-                if not selected:
-                    continue
-
-                language_code = selected.get(
-                    "value",
-                    ""
-                )
-
-                language = selected.get_text(
-                    strip=True
-                )
-
-                # --------------------------------------
-                # NOMBRE DE VERSION
-                # --------------------------------------
-
-                version_input = form.find(
-                    "input",
-                    attrs={"name": "vname"}
-                )
-
-                version = ""
-
-                if version_input:
-                    version = version_input.get(
-                        "value",
-                        ""
-                    )
-
-                # --------------------------------------
-                # COMENTARIO
-                # --------------------------------------
-
-                comment_input = form.find(
-                    "input",
-                    attrs={"name": "vcomment"}
-                )
-
-                comment = ""
-
-                if comment_input:
-                    comment = comment_input.get(
-                        "value",
-                        ""
-                    )
-
-                # --------------------------------------
-                # ENLACE DE DESCARGA
-                # --------------------------------------
-
-                download = container.select_one(
-                    'a[href*="/subtitles/"][href*="/download"]'
-                )
-
-                if not download:
-                    continue
-
-                download_href = download.get(
-                    "href",
-                    ""
-                )
-
-                if not download_href:
-                    continue
-
-                download_url = urljoin(
-                    self.urlRoot,
-                    download_href
-                )
-
-                # --------------------------------------
-                # PORCENTAJE DE DISPONIBILIDAD
-                # --------------------------------------
-
-                progress = container.select_one(
-                    ".percentage-value"
-                )
-
-                percentage = ""
-
-                if progress:
-
-                    percentage = progress.get_text(
-                        strip=True
-                    )
-
-                # --------------------------------------
-                # RESULTADO
-                # --------------------------------------
-
-                subtitle = {
-                    "id": subtitle_id,
-                    "language": language,
-                    "language_code": language_code,
-                    "version": version,
-                    "comment": comment,
-                    "percentage": percentage,
-                    "url": download_url
-                }
-
-                results.append(subtitle)
+            for form in forms:
 
                 log(
                     __name__,
-                    "Subtítulo encontrado: "
-                    "ID=%s | Idioma=%s | "
-                    "Versión=%s | Disponibilidad=%s"
-                    % (
-                        subtitle_id,
-                        language,
-                        version,
-                        percentage
-                    )
+                    "DIAG: FORM ACTION: %s"
+                    % form.get("action")
                 )
 
-            except Exception as e:
+                for field in form.find_all(
+                    ["input", "select", "button"]
+                ):
+
+                    log(
+                        __name__,
+                        "DIAG: CAMPO: %s NAME=%s VALUE=%s"
+                        % (
+                            field.name,
+                            field.get("name"),
+                            field.get("value")
+                        )
+                    )
+
+            for link in container.find_all("a", href=True):
 
                 log(
                     __name__,
-                    "Error extrayendo versión: %s"
-                    % str(e)
+                    "DIAG: ENLACE: %s"
+                    % link.get("href")
                 )
-
-                continue
 
         return results
+
 
     # --------------------------------------------------
     # FILTRAR IDIOMAS SOLICITADOS
