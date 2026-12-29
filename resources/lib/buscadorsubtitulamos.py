@@ -921,7 +921,7 @@ class Buscador:
 
             return subtitles
 
-    # --------------------------------------------------
+       # --------------------------------------------------
     # DESCARGAR SUBTITULO
     # --------------------------------------------------
 
@@ -929,7 +929,11 @@ class Buscador:
 
         try:
 
-            url = subtitle.link
+            # Aceptar tanto URL como objeto Subtitle.
+            if isinstance(subtitle, str):
+                url = subtitle
+            else:
+                url = subtitle.link
 
             log(
                 __name__,
@@ -939,36 +943,25 @@ class Buscador:
             status, data, headers = self._request(url)
 
             if status != 200:
-
                 log(
                     __name__,
                     "Error HTTP descarga: %s" % status
                 )
-
                 return False
 
             if not data:
-
                 log(
                     __name__,
                     "Descarga vacia"
                 )
-
                 return False
-
-            # ------------------------------------------
-            # CREAR DIRECTORIO
-            # ------------------------------------------
 
             directory = os.path.dirname(path)
 
             if directory and not os.path.exists(directory):
                 os.makedirs(directory)
 
-            # ------------------------------------------
-            # PROCESAR ZIP
-            # ------------------------------------------
-
+            # Procesar ZIP.
             if zipfile.is_zipfile(BytesIO(data)):
 
                 with zipfile.ZipFile(
@@ -991,37 +984,31 @@ class Buscador:
                     ]
 
                     if not files:
-
                         log(
                             __name__,
                             "El ZIP no contiene subtitulos compatibles"
                         )
-
                         return False
-
-                    # Elegir el primer subtitulo compatible.
 
                     content = archive.read(files[0])
 
             else:
-
                 content = data
 
-            # ------------------------------------------
-            # GUARDAR ARCHIVO
-            # ------------------------------------------
-
+            # Guardar archivo.
             with open(path, "wb") as subtitle_file:
-
                 subtitle_file.write(content)
+
+            if not os.path.isfile(path) or os.path.getsize(path) == 0:
+                raise IOError("Archivo descargado vacio")
 
             log(
                 __name__,
-                "Subtitulo guardado correctamente: %s"
-                % path
+                "Subtitulo guardado correctamente: %s" % path
             )
 
-            return True
+            # Devolver la ruta que espera default.py.
+            return path
 
         except Exception as e:
 
