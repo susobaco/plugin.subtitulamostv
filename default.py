@@ -1,3 +1,4 @@
+
 # -*- coding: utf-8 -*-
 
 """
@@ -67,7 +68,7 @@ if not xbmcvfs.exists(TEMP_PATH):
 
 
 # ==================================================
-# BANDERAS DE IDIOMAS
+# IDIOMAS Y CODIGOS DE BANDERAS
 # ==================================================
 
 def normalize_language(language):
@@ -87,63 +88,48 @@ def normalize_language(language):
     return language
 
 
-LANGUAGE_FLAGS = {
+LANGUAGE_CODES = {
 
-    # Español
-    "espanol": "es-es.png",
-    "espanol (espana)": "es-es.png",
-    "spanish": "es-es.png",
-    "castellano": "es-es.png",
+    # Espanol
+    "espanol": "es-es",
+    "espanol (espana)": "es-es",
+    "spanish": "es-es",
+    "castellano": "es-es",
 
-    # Inglés
-    "english": "en-en.png",
-    "ingles": "en-en.png",
+    # Ingles
+    "english": "en-en",
+    "ingles": "en-en",
 
-    # Catalán
-    "catala": "ca-es.png",
-    "catalan": "ca-es.png",
-    "catalan (espana)": "ca-es.png",
+    # Catalan
+    "catala": "ca-es",
+    "catalan": "ca-es",
+    "catalan (espana)": "ca-es",
 
     # Gallego
-    "galego": "gl-es.png",
-    "gallego": "gl-es.png",
-    "galician": "gl-es.png",
+    "galego": "gl-es",
+    "gallego": "gl-es",
+    "galician": "gl-es",
 
     # Euskera
-    "euskera": "eu-es.png",
-    "basque": "eu-es.png",
-    "vasco": "eu-es.png",
+    "euskera": "eu-es",
+    "vasco": "eu-es",
+    "basque": "eu-es",
 
-    # Francés
-    "frances": "fr-fr.png",
-    "francais": "fr-fr.png",
-    "french": "fr-fr.png"
+    # Frances
+    "frances": "fr-fr",
+    "francais": "fr-fr",
+    "french": "fr-fr"
 }
 
 
-def get_language_icon(language):
+def get_language_code(language):
 
     normalized = normalize_language(language)
 
-    filename = LANGUAGE_FLAGS.get(normalized)
-
-    if not filename:
-        return ""
-
-    path = os.path.join(
-        FLAGS_PATH,
-        filename
+    return LANGUAGE_CODES.get(
+        normalized,
+        ""
     )
-
-    if os.path.isfile(path):
-        return path
-
-    log(
-        __name__,
-        "No se encuentra la bandera: %s" % path
-    )
-
-    return ""
 
 
 # ==================================================
@@ -416,7 +402,7 @@ def Search(item):
                 params
             )
 
-            label = subtitle.language or "Subtitulo"
+            language = subtitle.language or "Subtitulo"
 
             label2 = "%s - %s %sx%02d - %s" % (
                 subtitle.tvShowName,
@@ -427,42 +413,27 @@ def Search(item):
             )
 
             listitem = xbmcgui.ListItem(
-                label=label,
+                label=language,
                 label2=label2
             )
 
-            # Obtener bandera local.
+            # Kodi espera un codigo de idioma,
+            # nunca una ruta absoluta a un PNG.
 
-            icon_path = get_language_icon(
-                subtitle.language
-            )
+            flag_code = get_language_code(language)
 
-            # Utilizar imagen original como alternativa.
-
-            if not icon_path:
-
-                icon_path = getattr(
-                    subtitle,
-                    "languageIcon",
-                    ""
-                ) or ""
-
-            # Asignar correctamente la imagen.
-
-            if icon_path:
+            if flag_code:
 
                 listitem.setArt({
-                    "thumb": icon_path,
-                    "icon": icon_path,
-                    "poster": icon_path
+                    "thumb": flag_code
                 })
 
             log(
                 __name__,
-                "Idioma='%s', bandera='%s'"
+                "Idioma='%s', codigo bandera='%s'"
                 % (
-                    subtitle.language,
-                    icon_path
+                    language,
+                    flag_code
                 )
             )
 
