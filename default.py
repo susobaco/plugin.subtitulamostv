@@ -140,8 +140,7 @@ def get_language_icon(language):
 
     log(
         __name__,
-        "No se encuentra la bandera: %s"
-        % path
+        "No se encuentra la bandera: %s" % path
     )
 
     return ""
@@ -183,7 +182,7 @@ def get_params():
 
 
 # ==================================================
-# OBTENER INFORMACION DEL VIDEO
+# INFORMACION DEL VIDEO
 # ==================================================
 
 def get_video_info():
@@ -364,8 +363,7 @@ def Search(item):
 
             log(
                 __name__,
-                "Datos insuficientes: serie='%s' "
-                "S%sE%s"
+                "Datos insuficientes: serie='%s' S%sE%s"
                 % (
                     tvshow,
                     season,
@@ -433,13 +431,14 @@ def Search(item):
                 label2=label2
             )
 
-            # Seleccionar bandera local.
+            # Obtener bandera local.
+
             icon_path = get_language_icon(
                 subtitle.language
             )
 
-            # Si no existe bandera local,
-            # utilizar la imagen original.
+            # Utilizar imagen original como alternativa.
+
             if not icon_path:
 
                 icon_path = getattr(
@@ -448,13 +447,14 @@ def Search(item):
                     ""
                 ) or ""
 
+            # Asignar correctamente la imagen.
+
             if icon_path:
 
-                # Imagen de bandera del idioma
                 listitem.setArt({
-                    "thumb": subtitle.languageIcon,
-                    "icon": subtitle.languageIcon,
-                    "poster": subtitle.languageIcon
+                    "thumb": icon_path,
+                    "icon": icon_path,
+                    "poster": icon_path
                 })
 
             log(
