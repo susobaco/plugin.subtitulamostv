@@ -331,13 +331,7 @@ class Buscador:
                     continue
 
                 shows.append({
-                    "show_id": str(show_id),
-                    "show_name": str(show_name)
-                })
-
-                log(
-                    __name__,
-                    "Serie encontrada: %s (ID %s)"
+                 final_url = headers.get("X-Final-URL", url)
                     % (show_name, show_id)
                 )
 
