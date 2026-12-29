@@ -69,6 +69,71 @@ class Subtitle:
 
 class Buscador:
 
+    
+    # --------------------------------------------------
+    # INSPECCIONAR FICHA DE SERIE
+    # --------------------------------------------------
+
+    def _inspect_show_page(self, show):
+
+        show_id = show.get("show_id") or show.get("id")
+        show_name = show.get("show_name") or show.get("name")
+
+        if not show_id:
+            log(__name__, "La búsqueda no devuelve show_id")
+            return
+
+        show_url = urljoin(
+            self.urlRoot,
+            "shows/%s" % quote(str(show_id), safe="")
+        )
+
+        log(
+            __name__,
+            "Consultando ficha: %s (%s)" % (show_name, show_id)
+        )
+
+        try:
+
+            status, data, headers = self._request(show_url)
+
+            log(__name__, "Ficha HTTP: %s" % status)
+            log(__name__, "Ficha recibida: %d bytes" % len(data))
+
+            if status != 200:
+                return
+
+            soup = BeautifulSoup(data, "html.parser")
+
+            log(
+                __name__,
+                "Titulo HTML: %s" % soup.title
+            )
+
+            log(
+                __name__,
+                "Contenido: %s"
+                % soup.get_text(" ", strip=True)[:1500]
+            )
+
+            for link in soup.find_all("a", href=True):
+
+                href = link.get("href", "")
+                label = link.get_text(" ", strip=True)
+
+                log(
+                    __name__,
+                    "ENLACE WEB: %s | TEXTO: %s"
+                    % (href, label[:100])
+                )
+
+        except Exception as e:
+
+            log(
+                __name__,
+                "Error inspeccionando ficha: %s" % str(e)
+            )
+    
     def __init__(self):
 
         self.urlRoot = "https://www.subtitulamos.tv/"
