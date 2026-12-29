@@ -1,4 +1,3 @@
-
 # -*- coding: utf-8 -*-
 
 """
@@ -11,6 +10,8 @@ import os
 import sys
 import uuid
 import re
+import unicodedata
+
 from urllib.parse import urlencode, parse_qs
 
 import xbmc
@@ -18,6 +19,7 @@ import xbmcaddon
 import xbmcgui
 import xbmcplugin
 import xbmcvfs
+
 
 # ==================================================
 # CONFIGURACION
@@ -34,6 +36,13 @@ LIB_PATH = os.path.join(
     ADDON_PATH,
     "resources",
     "lib"
+)
+
+FLAGS_PATH = os.path.join(
+    ADDON_PATH,
+    "resources",
+    "media",
+    "flags"
 )
 
 if LIB_PATH not in sys.path:
@@ -58,6 +67,87 @@ if not xbmcvfs.exists(TEMP_PATH):
 
 
 # ==================================================
+# BANDERAS DE IDIOMAS
+# ==================================================
+
+def normalize_language(language):
+
+    language = str(language or "").strip().lower()
+
+    language = unicodedata.normalize(
+        "NFKD",
+        language
+    )
+
+    language = "".join(
+        char for char in language
+        if not unicodedata.combining(char)
+    )
+
+    return language
+
+
+LANGUAGE_FLAGS = {
+
+    # Español
+    "espanol": "es-es.png",
+    "espanol (espana)": "es-es.png",
+    "spanish": "es-es.png",
+    "castellano": "es-es.png",
+
+    # Inglés
+    "english": "en-en.png",
+    "ingles": "en-en.png",
+
+    # Catalán
+    "catala": "ca-es.png",
+    "catalan": "ca-es.png",
+    "catalan (espana)": "ca-es.png",
+
+    # Gallego
+    "galego": "gl-es.png",
+    "gallego": "gl-es.png",
+    "galician": "gl-es.png",
+
+    # Euskera
+    "euskera": "eu-es.png",
+    "basque": "eu-es.png",
+    "vasco": "eu-es.png",
+
+    # Francés
+    "frances": "fr-fr.png",
+    "francais": "fr-fr.png",
+    "french": "fr-fr.png"
+}
+
+
+def get_language_icon(language):
+
+    normalized = normalize_language(language)
+
+    filename = LANGUAGE_FLAGS.get(normalized)
+
+    if not filename:
+        return ""
+
+    path = os.path.join(
+        FLAGS_PATH,
+        filename
+    )
+
+    if os.path.isfile(path):
+        return path
+
+    log(
+        __name__,
+        "No se encuentra la bandera: %s"
+        % path
+    )
+
+    return ""
+
+
+# ==================================================
 # PARAMETROS
 # ==================================================
 
@@ -69,6 +159,7 @@ def get_params():
         return params
 
     try:
+
         query = sys.argv[2].lstrip("?")
 
         parsed = parse_qs(
@@ -77,6 +168,7 @@ def get_params():
         )
 
         for key, value in parsed.items():
+
             if value:
                 params[key] = value[0]
 
@@ -103,6 +195,7 @@ def get_video_info():
     )
 
     if not item["title"]:
+
         item["title"] = xbmc.getInfoLabel(
             "VideoPlayer.Title"
         )
@@ -124,10 +217,13 @@ def get_video_info():
     )
 
     try:
+
         item["file_original_path"] = (
             xbmc.Player().getPlayingFile()
         )
+
     except Exception:
+
         item["file_original_path"] = ""
 
     item["3let_language"] = []
@@ -158,8 +254,6 @@ def valid_show_name(name):
 
     if not name:
         return False
-
-    # Evitar utilizar titulos genericos de episodios.
 
     if re.match(
         r"^(episodio|episode|capitulo|chapter)\s*\d*$",
@@ -193,10 +287,6 @@ def Search(item):
         title = item.get("title", "").strip()
         kodi_tvshow = item.get("tvshow", "").strip()
 
-        # PTN se utiliza para obtener temporada y episodio,
-        # pero no debe imponerse sobre el nombre de serie
-        # que Kodi proporciona.
-
         file_info = {}
 
         parse_source = (
@@ -205,14 +295,10 @@ def Search(item):
         )
 
         if parse_source:
+
             file_info = buscador.ParseFile(
                 parse_source
             )
-
-        # PRIORIDAD:
-        # 1. Nombre de serie de Kodi.
-        # 2. Nombre extraido del archivo.
-        # 3. Titulo original, si es valido.
 
         parsed_title = str(
             file_info.get("title") or ""
@@ -234,9 +320,6 @@ def Search(item):
 
             tvshow = ""
 
-        # Temporada y episodio:
-        # Primero los datos de PTN y después Kodi.
-
         season = (
             file_info.get("season")
             or item.get("season")
@@ -250,6 +333,7 @@ def Search(item):
         )
 
         try:
+
             season = int(season)
             episode = int(episode)
 
@@ -261,8 +345,6 @@ def Search(item):
             )
 
             return
-
-        # Busqueda manual.
 
         if item.get("mansearch"):
 
@@ -351,10 +433,36 @@ def Search(item):
                 label2=label2
             )
 
-            listitem.setArt({
-                "thumb": subtitle.languageIcon,
-                "icon": subtitle.languageIcon
-            })
+            # Seleccionar bandera local.
+            icon_path = get_language_icon(
+                subtitle.language
+            )
+
+            # Si no existe bandera local,
+            # utilizar la imagen original.
+            if not icon_path:
+
+                icon_path = getattr(
+                    subtitle,
+                    "languageIcon",
+                    ""
+                ) or ""
+
+            if icon_path:
+
+                listitem.setArt({
+                    "thumb": icon_path,
+                    "icon": icon_path
+                })
+
+            log(
+                __name__,
+                "Idioma='%s', bandera='%s'"
+                % (
+                    subtitle.language,
+                    icon_path
+                )
+            )
 
             listitem.setProperty(
                 "sync",
