@@ -23,7 +23,6 @@ import PTN
 
 from Utilidades import log
 
-
 # ==================================================
 # CLASE SUBTITLE
 # ==================================================
@@ -41,7 +40,6 @@ class Subtitle:
         link,
         version
     ):
-
         self.season = season
         self.episode = episode
         self.text = text or ""
@@ -52,7 +50,6 @@ class Subtitle:
         self.version = version or ""
 
     def __str__(self):
-
         return (
             "Temporada: %s, Episodio: %s, Texto: '%s'"
             % (
@@ -111,29 +108,76 @@ class Buscador:
 
     def _request(self, url):
 
-        response = None
+        current_url = url
+        max_redirects = 5
 
-        try:
+        for redirect_count in range(max_redirects + 1):
 
-            response = self.http.request(
-                "GET",
-                url,
-                timeout=self.timeout,
-                retries=False,
-                redirect=True,
-                preload_content=True
-            )
+            response = None
 
-            return (
-                response.status,
-                response.data,
-                response.headers
-            )
+            try:
+                response = self.http.request(
+                    "GET",
+                    current_url,
+                    timeout=self.timeout,
+                    retries=False,
+                    redirect=False,
+                    preload_content=True
+                )
 
-        finally:
+                status = response.status
+                data = response.data
+                headers = dict(response.headers)
 
-            if response is not None:
-                response.release_conn()
+                location = headers.get("Location")
+
+                if status in (301, 302, 303, 307, 308):
+
+                    if not location:
+                        log(
+                            __name__,
+                            "Redireccion HTTP sin destino: %s"
+                            % status
+                        )
+
+                        return status, data, headers
+
+                    if redirect_count >= max_redirects:
+                        log(
+                            __name__,
+                            "Limite de redirecciones alcanzado"
+                        )
+
+                        return status, data, headers
+
+                    next_url = urljoin(
+                        current_url,
+                        location
+                    )
+
+                    log(
+                        __name__,
+                        "Redireccion HTTP %s: %s"
+                        % (status, next_url)
+                    )
+
+                    current_url = next_url
+                    continue
+
+                headers["X-Final-URL"] = current_url
+
+                return (
+                    status,
+                    data,
+                    headers
+                )
+
+            finally:
+
+                if response is not None:
+                    response.release_conn()
+
+        return 0, b"", {}
 
     # --------------------------------------------------
     # ANALIZAR NOMBRE DEL ARCHIVO
@@ -337,15 +381,15 @@ class Buscador:
                 "html.parser"
             )
 
-            # La web puede redirigir /shows/ID
-            # directamente a una página de episodio.
+            final_url = headers.get(
+                "X-Final-URL",
+                url
+            )
 
-            final_url = url
-
-            location = headers.get("Location")
-
-            if location:
-                final_url = urljoin(url, location)
+            log(
+                __name__,
+                "URL final ficha serie: %s" % final_url
+            )
 
             return {
                 "soup": soup,
@@ -435,12 +479,40 @@ class Buscador:
 
         soup = result["soup"]
 
-        episodes = self._extract_episode_links(soup)
-
         key = (
             int(season),
             int(episode)
         )
+
+        final_url = result["url"]
+
+        # Comprobar si la redireccion lleva directamente
+        # a una pagina de episodio.
+
+        match = re.search(
+            r"/episodes/(\d+)",
+            final_url
+        )
+
+        if match:
+
+            episode_id = match.group(1)
+
+            log(
+                __name__,
+                "Episodio encontrado mediante redireccion: %s"
+                % final_url
+            )
+
+            return {
+                "id": episode_id,
+                "url": final_url
+            }
+
+        # Si no hay redireccion directa a episodio,
+        # buscarlo entre los enlaces de la serie.
+
+        episodes = self._extract_episode_links(soup)
 
         if key in episodes:
 
@@ -451,23 +523,6 @@ class Buscador:
             )
 
             return episodes[key]
-
-        # Si /shows/ID redirige directamente
-        # a un episodio, comprobar esa página.
-
-        final_url = result["url"]
-
-        match = re.search(
-            r"/episodes/(\d+)",
-            final_url
-        )
-
-        if match:
-
-            episode_links = self._extract_episode_links(soup)
-
-            if key in episode_links:
-                return episode_links[key]
 
         log(
             __name__,
@@ -498,10 +553,12 @@ class Buscador:
             status, data, headers = self._request(url)
 
             if status != 200:
+
                 log(
                     __name__,
                     "Error HTTP episodio: %s" % status
                 )
+
                 return None
 
             soup = BeautifulSoup(
@@ -890,7 +947,6 @@ class Buscador:
                 for version in versions:
 
                     language = version["language"]
-
                     code = version["language_code"]
 
                     subtitle = Subtitle(
@@ -932,8 +988,7 @@ class Buscador:
 
             log(
                 __name__,
-                "Error en GetMatchingSubtitles: %s"
-                % str(e)
+                "Error en GetMatchingSubtitles: %s" % str(e)
             )
 
             return subtitles
@@ -1038,8 +1093,7 @@ class Buscador:
 
             log(
                 __name__,
-                "Error descargando subtitulo: %s"
-                % str(e)
+                "Error descargando subtitulo: %s" % str(e)
             )
 
             return False
