@@ -3,7 +3,7 @@
 
 <addon id="script.xbmc.subtitulamostv"
        name="Subtitulamos.tv"
-       version="1.0.2"
+       version="2.0.0"
        provider-name="susobaco">
 
     <requires>
@@ -31,6 +31,10 @@
             Updated for Kodi 21 and Python 3.
         </description>
 
+        <assets>    
+            <icon>resources/subtitulamostv_icon.png</icon>  
+        </assets>
+   
         <platform>all</platform>
 
     </extension>
